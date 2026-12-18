@@ -10,10 +10,12 @@ struct MemoriesEngine: Sendable {
     ///     matches the personality engine — keeps domestic trips far from home as memories).
     ///   - homeCountryCode: fallback exclusion when no home coordinate is known.
     ///   - homeRadiusKm: exclusion radius around home, in kilometers.
+    ///   - places: the user's other places (lived, work, family) — everyday life too.
     func memories(from photos: [GeoPhoto],
                   homeCoordinate: GeoPhoto.Coordinate? = nil,
                   homeCountryCode: String? = nil,
                   homeRadiusKm: Double = 50,
+                  places: [HomePlace] = [],
                   excludedPhotoIDs: Set<String> = [],
                   on today: Date = Date(),
                   calendar: Calendar = .current) -> [Memory] {
@@ -21,11 +23,13 @@ struct MemoriesEngine: Sendable {
         let todayDay = calendar.component(.day, from: today)
         let currentYear = calendar.component(.year, from: today)
         let homeLocation = homeCoordinate?.clLocation
+        let placeAreas = HomeAreas(home: nil, places: places)
 
         // Photos from this exact day-of-year, in a past year, away from home.
         let matching = photos.filter { photo in
             guard photo.isGeocoded, photo.countryCode != nil else { return false }
             if excludedPhotoIDs.contains(photo.id) { return false }
+            if placeAreas.contains(photo) { return false }
 
             // Exclude everyday photos near home. Prefer a precise radius; fall back to
             // home country only when we don't have a home coordinate at all.

@@ -42,7 +42,7 @@ struct WhatsNewAnnouncement: Identifiable, Sendable {
 
 enum WhatsNew {
     /// The announcement for this release, or `nil` for none.
-    static let current: WhatsNewAnnouncement? = friends
+    static let current: WhatsNewAnnouncement? = places
 
     /// 5.5: sharing. Many users never found the films and share cards behind the toolbar icon.
     static let sharing = WhatsNewAnnouncement(
@@ -89,6 +89,25 @@ enum WhatsNew {
             .init(symbol: "sparkles", color: .pink,
                   title: "Smoother all round",
                   detail: "Photos zoom open, maps fly to each stop and your numbers count up."),
+        ],
+        action: nil
+    )
+
+    /// 5.14: trips in your own country, and places that aren't trips.
+    static let places = WhatsNewAnnouncement(
+        id: "places-1",
+        eyebrow: "New in Photrail",
+        title: "Trips closer to home",
+        rows: [
+            .init(symbol: "car.fill", color: .green,
+                  title: "Trips in your own country",
+                  detail: "A weekend in the Ardennes or a road trip across your country now counts: a night away, or a day out far from home."),
+            .init(symbol: "mappin.and.ellipse", color: .blue,
+                  title: "Your places",
+                  detail: "Add where you lived, work or study, or family you visit often, under Home & Places. Photos there aren't trips, just like at home."),
+            .init(symbol: "house.lodge.fill", color: .orange,
+                  title: "Not a trip?",
+                  detail: "Photrail suggests places that look like everyday life, like an internship abroad or weekends with family. Or tap ••• on a trip page."),
         ],
         action: nil
     )

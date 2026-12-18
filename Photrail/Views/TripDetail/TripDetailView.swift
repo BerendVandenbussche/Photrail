@@ -12,10 +12,16 @@ struct TripDetailView: View {
     init(trip: Trip) { self.opened = trip }
 
     private var trip: Trip { appVM.latest(opened) }
+    /// The most photographed stop, which "This wasn't a trip" turns into a place.
+    private var mainPlaceName: String {
+        trip.stops.max { $0.photoCount < $1.photoCount }?.name ?? trip.displayName
+    }
     private var isLive: Bool { appVM.isLive(trip) }
 
     @Environment(AppViewModel.self) private var appVM
+    @Environment(\.dismiss) private var dismissPage
     @State private var coverImage: UIImage?
+    @State private var showNotATrip = false
     @State private var showSharePreview = false
     @State private var postcardRequest: AppViewModel.PostcardRequest?
     @State private var note: String = ""
@@ -97,6 +103,11 @@ struct TripDetailView: View {
 
                 flightsRow
 
+                if let suggestion = appVM.placeSuggestion(for: trip) {
+                    PlaceSuggestionCard(suggestion: suggestion, onAccept: { dismissPage() })
+                        .padding(.horizontal, 20)
+                }
+
                 if !trip.stops.isEmpty { stopsSection }
 
                 if !trip.wonders.isEmpty { wondersSection }
@@ -120,6 +131,32 @@ struct TripDetailView: View {
                 }
                 .accessibilityLabel(Text("Share"))
             }
+            if !trip.isManual {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button { showNotATrip = true } label: {
+                            Label("This Wasn't a Trip", systemImage: "house.lodge")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityLabel(Text("More"))
+                }
+            }
+        }
+        // Lived, worked or visits family there: the place stops being a trip, so the page
+        // has nothing left to show once it's saved.
+        .confirmationDialog("What is \(mainPlaceName) to you?",
+                            isPresented: $showNotATrip, titleVisibility: .visible) {
+            ForEach(HomePlace.Kind.allCases) { kind in
+                Button(String(localized: kind.title)) {
+                    appVM.markAsPlace(trip, kind: kind)
+                    Haptics.success()
+                    dismissPage()
+                }
+            }
+        } message: {
+            Text("Photos there won't count as a trip. You can change this under Home & Places.")
         }
         // Its own sheet: this page is itself a root sheet when opened from a notification.
         .sheet(item: $postcardRequest) { PostcardView(request: $0) }

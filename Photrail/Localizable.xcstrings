@@ -44,6 +44,16 @@
         }
       }
     },
+    "%lld short visits since %@. If family or friends live there, add it as a place and those visits won't count as trips." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld korte bezoeken sinds %@. Wonen daar familie of vrienden? Voeg het toe als plek, dan tellen die bezoeken niet als reizen."
+          }
+        }
+      }
+    },
     "???" : {
 
     },
@@ -57,12 +67,42 @@
         }
       }
     },
+    "A weekend in the Ardennes or a road trip across your country now counts: a night away, or a day out far from home." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Een weekend in de Ardennen of een roadtrip door je eigen land telt nu mee: een nacht weg, of een dagje ver van huis."
+          }
+        }
+      }
+    },
     "About %@" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Over %@"
+          }
+        }
+      }
+    },
+    "Add a Place" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plek toevoegen"
+          }
+        }
+      }
+    },
+    "Add as Place" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toevoegen als plek"
           }
         }
       }
@@ -83,6 +123,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Voeg deze vluchten toe"
+          }
+        }
+      }
+    },
+    "Add where you lived, work or study, or family you visit often, under Home & Places. Photos there aren't trips, just like at home." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voeg onder Thuis & plekken toe waar je woonde, werkt of studeert, of familie die je vaak bezoekt. Foto's daar zijn geen reizen, net als thuis."
           }
         }
       }
@@ -117,6 +167,16 @@
         }
       }
     },
+    "Change" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wijzig"
+          }
+        }
+      }
+    },
     "Compare with friends" : {
       "localizations" : {
         "nl" : {
@@ -147,12 +207,32 @@
         }
       }
     },
+    "Delete Place" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plek verwijderen"
+          }
+        }
+      }
+    },
     "Did you fly like this?" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ben je zo gevlogen?"
+          }
+        }
+      }
+    },
+    "Did you live in %@?" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Woonde je in %@?"
           }
         }
       }
@@ -227,6 +307,26 @@
         }
       }
     },
+    "Edit Place" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plek bewerken"
+          }
+        }
+      }
+    },
+    "Family or friends" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Familie of vrienden"
+          }
+        }
+      }
+    },
     "Find trips in Spotlight" : {
       "localizations" : {
         "nl" : {
@@ -257,6 +357,16 @@
         }
       }
     },
+    "For an internship, studies or a previous home. Photos there in that period aren't trips; trips from there still are." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voor een stage, studies of een vorige thuis. Foto's daar in die periode zijn geen reizen; reizen van daaruit wel."
+          }
+        }
+      }
+    },
     "Friends" : {
       "localizations" : {
         "nl" : {
@@ -283,6 +393,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Van %@"
+          }
+        }
+      }
+    },
+    "From %@ to %@, mostly in one place. Add it as a place you lived and it won't count as a trip." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Van %@ tot %@, vooral op één plek. Voeg het toe als plek waar je woonde, dan telt het niet als reis."
           }
         }
       }
@@ -327,6 +447,16 @@
         }
       }
     },
+    "Home & Places" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thuis & plekken"
+          }
+        }
+      }
+    },
     "In your photos" : {
       "localizations" : {
         "nl" : {
@@ -343,6 +473,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nodig een vriend uit"
+          }
+        }
+      }
+    },
+    "It's a Trip" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Het is een reis"
+          }
+        }
+      }
+    },
+    "Kind" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soort"
           }
         }
       }
@@ -367,6 +517,16 @@
         }
       }
     },
+    "Lived here" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hier gewoond"
+          }
+        }
+      }
+    },
     "Loading" : {
       "localizations" : {
         "nl" : {
@@ -377,12 +537,32 @@
         }
       }
     },
+    "Loading your trips" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je reizen worden geladen"
+          }
+        }
+      }
+    },
     "Lower voltage than at home: check that your chargers handle 100–240 V" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lagere spanning dan thuis: kijk of je laders 100–240 V aankunnen"
+          }
+        }
+      }
+    },
+    "More" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meer"
           }
         }
       }
@@ -417,12 +597,32 @@
         }
       }
     },
+    "Not a trip?" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geen reis?"
+          }
+        }
+      }
+    },
     "Not signed in to Game Center" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Niet aangemeld bij Game Center"
+          }
+        }
+      }
+    },
+    "Often in %@?" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vaak in %@?"
           }
         }
       }
@@ -437,6 +637,36 @@
         }
       }
     },
+    "Only for a period" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enkel voor een periode"
+          }
+        }
+      }
+    },
+    "Other places" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andere plekken"
+          }
+        }
+      }
+    },
+    "Photos there won't count as a trip. You can change this under Home & Places." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto's daar tellen niet als reis. Je kunt dit wijzigen onder Thuis & plekken."
+          }
+        }
+      }
+    },
     "Photos zoom open, maps fly to each stop and your numbers count up." : {
       "localizations" : {
         "nl" : {
@@ -447,12 +677,32 @@
         }
       }
     },
+    "Photrail suggests places that look like everyday life, like an internship abroad or weekends with family. Or tap ••• on a trip page." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photrail stelt plekken voor die op het dagelijkse leven lijken, zoals een stage in het buitenland of weekends bij familie. Of tik op ••• op een reispagina."
+          }
+        }
+      }
+    },
     "Photrail suggests the flights of past trips from photos taken at airports." : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Photrail stelt de vluchten van vroegere reizen voor op basis van foto's op luchthavens."
+          }
+        }
+      }
+    },
+    "Place" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plek"
           }
         }
       }
@@ -517,6 +767,26 @@
         }
       }
     },
+    "Search for your home city" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoek je thuisstad"
+          }
+        }
+      }
+    },
+    "Search for your home city. Photos near home aren't trips, and distances are measured from it." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoek je thuisstad. Foto's dicht bij huis zijn geen reizen, en afstanden worden van daaruit gemeten."
+          }
+        }
+      }
+    },
     "See in Game Center" : {
       "localizations" : {
         "nl" : {
@@ -557,6 +827,16 @@
         }
       }
     },
+    "since %@" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sinds %@"
+          }
+        }
+      }
+    },
     "Smoother all round" : {
       "localizations" : {
         "nl" : {
@@ -593,6 +873,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dikkere ronde stekker met aarding"
+          }
+        }
+      }
+    },
+    "This Wasn't a Trip" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dit was geen reis"
           }
         }
       }
@@ -677,6 +967,26 @@
         }
       }
     },
+    "Trips closer to home" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reizen dichter bij huis"
+          }
+        }
+      }
+    },
+    "Trips in your own country" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reizen in je eigen land"
+          }
+        }
+      }
+    },
     "Try again" : {
       "localizations" : {
         "nl" : {
@@ -753,6 +1063,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Twee dunne pinnen, zoals bij de meeste laders"
+          }
+        }
+      }
+    },
+    "Until" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tot"
+          }
+        }
+      }
+    },
+    "until %@" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tot %@"
+          }
+        }
+      }
+    },
+    "What is %@ to you?" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wat is %@ voor jou?"
+          }
+        }
+      }
+    },
+    "Where you lived, work or study, or family you visit often. Photos there aren't trips, just like at home. The countries still count." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waar je woonde, werkt of studeert, of familie die je vaak bezoekt. Foto's daar zijn geen reizen, net als thuis. De landen tellen wel mee."
+          }
+        }
+      }
+    },
+    "Work or study" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Werk of studie"
+          }
+        }
+      }
+    },
+    "Your places" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je plekken"
           }
         }
       }
@@ -6610,6 +6980,7 @@
       }
     },
     "Test notice on" : {
+      "extractionState" : "stale",
       "localizations" : {
         "nl" : {
           "stringUnit" : {

@@ -3,14 +3,30 @@ import CoreLocation
 
 /// Groups photos into trips. A trip is a continuous journey away from home that may
 /// span several countries. Walking photos in time order, a trip ends when:
-///  - a photo is taken back in the home town (you're home), or
+///  - a photo is taken back at home or at one of the user's places (you're home), or
 ///  - the next photo is unlikely to belong to the same journey. Rather than a flat
 ///    time cutoff, each candidate is scored by a *same‑trip probability* (see
 ///    `sameTripProbability`) that weighs the distance, the time gap, whether the two
 ///    places share a continent, and whether home sits between them (a natural round
 ///    trip). A low score starts a new trip — so a Prague weekend and a Canada holiday
 ///    a few days apart no longer merge, while a European road trip still stays whole.
+///
+/// Trips abroad and trips within the home country are found in two passes:
+///  - abroad: anywhere in the home country ends the trip, so flying home and out again
+///    is two trips even when the home-country photo is far from the home town;
+///  - at home: only home and the places end a trip, and a trip must be worth one — a
+///    night away, or a day out far enough (`isWorthATrip`) — or every outing would count.
+/// A domestic trip that runs straight into one abroad (Ardennes, then Luxembourg the next
+/// day) is joined into one.
 struct TripDetector: Sendable {
+
+    /// A domestic day out counts as a trip from this far from home (or the nearest place).
+    static let dayTripMinKm: Double = 75
+    /// Photos a domestic day out needs to count as a trip.
+    static let dayTripMinPhotos = 3
+    /// Close to home, a gap this long without photos most likely means you went home.
+    static let nearHomeKm: Double = 300
+    static let nearHomeMaxGapDays: Double = 2
 
     /// - Parameters:
     ///   - maxGapDays: the reference gap for scoring; larger gaps steadily lower the
@@ -20,10 +36,10 @@ struct TripDetector: Sendable {
     ///   - directTravelDays: a move within this many days is treated as active travel and
     ///     always continues the trip, however far (a direct long‑haul flight leg counts).
     ///   - sameTripThreshold: the minimum probability [0,1] to keep the same trip.
-    ///   - homeCountryCode: any photo in this country ends the trip (you're back home).
-    ///   - homeCoordinate / homeRadiusKm: a photo within this radius of home also ends the
-    ///     trip — used when no home country is known, or for a home town in a country you
-    ///     also travel within.
+    ///   - homeCountryCode: the country trips within the home country are found in.
+    ///   - homeCoordinate / homeRadiusKm: a photo within this radius of home ends the trip.
+    ///   - places: the user's other places (lived, work, family); a photo there, on a day the
+    ///     place applies, ends the trip like home does.
     func detect(from photos: [GeoPhoto],
                 maxGapDays: Int = 7,
                 hardMaxGapDays: Int = 30,
@@ -31,7 +47,8 @@ struct TripDetector: Sendable {
                 sameTripThreshold: Double = 0.5,
                 homeCoordinate: GeoPhoto.Coordinate? = nil,
                 homeCountryCode: String? = nil,
-                homeRadiusKm: Double = 50) -> [Trip] {
+                homeRadiusKm: Double = 50,
+                places: [HomePlace] = []) -> [Trip] {
         let sorted = photos
             .filter { $0.isGeocoded && $0.countryCode != nil }
             .sorted { $0.date < $1.date }
@@ -60,48 +77,115 @@ struct TripDetector: Sendable {
             relevant.append(photo)
         }
 
-        let homeLocation = homeCoordinate?.clLocation
+        let areas = HomeAreas(home: homeCoordinate, homeRadiusKm: homeRadiusKm, places: places)
 
-        func isHome(_ photo: GeoPhoto) -> Bool {
-            // Anywhere in the home country counts as home — a journey is time spent *abroad*,
-            // so returning to your own country ends the current trip even if it's a different
-            // city than your exact home town (e.g. flying Prague → Belgium → Canada).
-            if let homeCountryCode, photo.countryCode == homeCountryCode { return true }
-            if let homeLocation {
-                return photo.coordinate.clLocation.distance(from: homeLocation) <= homeRadiusKm * 1000
+        // Abroad: anywhere in the home country counts as home — a journey abroad ends when
+        // you're back in your own country, even in a different city than your home town
+        // (e.g. flying Prague → Belgium → Canada).
+        var groups = journeys(in: relevant, areas: areas, domestic: false,
+                              isHome: { photo in
+                                  if let homeCountryCode, photo.countryCode == homeCountryCode { return true }
+                                  return areas.contains(photo)
+                              },
+                              maxGapDays: maxGapDays, hardMaxGapDays: hardMaxGapDays,
+                              directTravelDays: directTravelDays, sameTripThreshold: sameTripThreshold)
+            .map { (photos: $0, domestic: false) }
+
+        // At home: only with a home to measure from — without one, every outing would count.
+        if let homeCountryCode, !areas.isEmpty {
+            let domesticPhotos = relevant.filter { $0.countryCode == homeCountryCode }
+            let domestic = journeys(in: domesticPhotos, areas: areas, domestic: true,
+                                    isHome: areas.contains,
+                                    maxGapDays: maxGapDays, hardMaxGapDays: hardMaxGapDays,
+                                    directTravelDays: directTravelDays, sameTripThreshold: sameTripThreshold)
+                .filter { isWorthATrip($0, areas: areas) }
+            groups += domestic.map { (photos: $0, domestic: true) }
+            groups.sort { $0.photos[0].date < $1.photos[0].date }
+
+            // Join a domestic trip and a trip abroad that follow each other directly, with no
+            // photo at home or a place in between: one road trip across the border.
+            let homeDates = relevant.filter(areas.contains).map(\.date)
+            var joined: [(photos: [GeoPhoto], domestic: Bool)] = []
+            for group in groups {
+                if let last = joined.last, last.domestic != group.domestic,
+                   let lastEnd = last.photos.last?.date, let nextStart = group.photos.first?.date,
+                   nextStart.timeIntervalSince(lastEnd) / 86_400 <= directTravelDays,
+                   !Self.hasDate(in: homeDates, after: lastEnd, before: nextStart) {
+                    joined[joined.count - 1] = (photos: (last.photos + group.photos).sorted { $0.date < $1.date },
+                                                domestic: false)
+                } else {
+                    joined.append(group)
+                }
             }
-            return false
+            groups = joined
         }
 
-        var trips: [Trip] = []
-        var current: [GeoPhoto] = []
         // Ids are derived from the start day, which is very nearly unique but not quite —
-        // see `makeTrip`. Carried through the walk so a collision can be resolved against
-        // every trip already built.
+        // see `makeTrip`. Built in time order so the first trip of a day keeps the bare id.
         var usedTripIDs: Set<String> = []
+        return groups
+            .sorted { $0.photos[0].date < $1.photos[0].date }
+            .map { makeTrip($0.photos, usedIDs: &usedTripIDs) }
+            .sorted { $0.startDate > $1.startDate }
+    }
 
-        for photo in relevant {
+    /// Whether sorted `dates` hold one strictly between the two, by binary search.
+    private static func hasDate(in dates: [Date], after start: Date, before end: Date) -> Bool {
+        var low = 0, high = dates.count
+        while low < high {
+            let mid = (low + high) / 2
+            if dates[mid] <= start { low = mid + 1 } else { high = mid }
+        }
+        return low < dates.count && dates[low] < end
+    }
+
+    /// Walks photos in time order and cuts them into journeys: at home, or where the next
+    /// photo is unlikely to be the same journey.
+    private func journeys(in photos: [GeoPhoto], areas: HomeAreas, domestic: Bool,
+                          isHome: (GeoPhoto) -> Bool,
+                          maxGapDays: Int, hardMaxGapDays: Int,
+                          directTravelDays: Double, sameTripThreshold: Double) -> [[GeoPhoto]] {
+        var groups: [[GeoPhoto]] = []
+        var current: [GeoPhoto] = []
+        for photo in photos {
             // Back home → the current journey is over.
             if isHome(photo) {
-                if !current.isEmpty { trips.append(makeTrip(current, usedIDs: &usedTripIDs)); current = [] }
+                if !current.isEmpty { groups.append(current); current = [] }
                 continue
             }
             guard let last = current.last else { current = [photo]; continue }
 
             let gapDays = photo.date.timeIntervalSince(last.date) / 86_400
-            let sameTrip = gapDays <= Double(hardMaxGapDays) &&
+            var sameTrip = gapDays <= Double(hardMaxGapDays) &&
                 sameTripProbability(from: last, to: photo, gapDays: gapDays,
-                                    home: homeLocation, maxGapDays: maxGapDays,
+                                    homes: areas.locations(at: photo.date), maxGapDays: maxGapDays,
                                     directTravelDays: directTravelDays) >= sameTripThreshold
+            // Close to home, days without a photo most likely mean you went home in between:
+            // two weekends in the Ardennes aren't one trip because nothing at home was shot.
+            if sameTrip, domestic, gapDays > Self.nearHomeMaxGapDays,
+               let a = areas.distanceKm(from: last), let b = areas.distanceKm(from: photo),
+               a < Self.nearHomeKm, b < Self.nearHomeKm {
+                sameTrip = false
+            }
             if sameTrip {
-                current.append(photo)                                  // still the same journey
+                current.append(photo)                  // still the same journey
             } else {
-                trips.append(makeTrip(current, usedIDs: &usedTripIDs)); current = [photo]   // new journey
+                groups.append(current); current = [photo]   // new journey
             }
         }
-        if !current.isEmpty { trips.append(makeTrip(current, usedIDs: &usedTripIDs)) }
+        if !current.isEmpty { groups.append(current) }
+        return groups
+    }
 
-        return trips.sorted { $0.startDate > $1.startDate }
+    /// A trip within the home country: a night away, or a day out far enough from home with
+    /// a few photos. Keeps a dinner in the next town or a stop on the motorway out.
+    func isWorthATrip(_ photos: [GeoPhoto], areas: HomeAreas, calendar: Calendar = .current) -> Bool {
+        guard let first = photos.first, let last = photos.last else { return false }
+        let days = Set(photos.map { calendar.startOfDay(for: $0.date) })
+        if days.count >= 2, last.date.timeIntervalSince(first.date) >= 8 * 3600 { return true }
+        guard photos.count >= Self.dayTripMinPhotos else { return false }
+        let furthest = photos.compactMap { areas.distanceKm(from: $0) }.max() ?? 0
+        return furthest >= Self.dayTripMinKm
     }
 
     /// Probability [0,1] that `next` belongs to the same trip as `last`, given the gap
@@ -118,6 +202,17 @@ struct TripDetector: Sendable {
                              home: CLLocation?,
                              maxGapDays: Int = 7,
                              directTravelDays: Double = 1.5) -> Double {
+        sameTripProbability(from: last, to: next, gapDays: gapDays, homes: home.map { [$0] } ?? [],
+                            maxGapDays: maxGapDays, directTravelDays: directTravelDays)
+    }
+
+    /// As above, with home and every place that applies: any of them between the two
+    /// photos makes a stop there likely.
+    func sameTripProbability(from last: GeoPhoto, to next: GeoPhoto,
+                             gapDays: Double,
+                             homes: [CLLocation],
+                             maxGapDays: Int = 7,
+                             directTravelDays: Double = 1.5) -> Double {
         let distanceKm = last.coordinate.clLocation.distance(from: next.coordinate.clLocation) / 1000
 
         // Round‑trip through home. If home sits roughly *between* the two places, going
@@ -126,7 +221,7 @@ struct TripDetector: Sendable {
         // "same country" shortcuts on purpose: a quick hop that passes through home
         // (e.g. flew home overnight, then flew out again the next day) is two trips, not
         // one, even though it happened fast. Only applies when a home location is known.
-        if let home {
+        for home in homes {
             let lastFromHome = last.coordinate.clLocation.distance(from: home) / 1000
             let nextFromHome = next.coordinate.clLocation.distance(from: home) / 1000
             if lastFromHome > 100, nextFromHome > 100, distanceKm > 1,

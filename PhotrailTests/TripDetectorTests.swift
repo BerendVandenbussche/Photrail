@@ -223,4 +223,68 @@ final class TripDetectorTests: XCTestCase {
         XCTAssertFalse(chronological[0].id.contains("#"), "The first trip keeps its original id")
         XCTAssertTrue(chronological[1].id.hasSuffix("#2"), "The collision is the one that moves")
     }
+
+    // MARK: - Trips at home and the user's places
+
+    private let durbuy     = (lat: 50.35, lon: 5.46, code: "BE", name: "Belgium", city: "Durbuy")   // ~95 km
+    private let namur      = (lat: 50.47, lon: 4.87, code: "BE", name: "Belgium", city: "Namur")    // ~56 km
+    private let luxembourg = (lat: 49.61, lon: 6.13, code: "LU", name: "Luxembourg", city: "Luxembourg")
+    private let lyon       = (lat: 45.76, lon: 4.84, code: "FR", name: "France", city: "Lyon")
+
+    func testWeekendInTheArdennesIsATrip() {
+        let photos = [photo(durbuy, day: 0, seq: 10), photo(durbuy, day: 1, seq: 10)]
+        let trips = detector.detect(from: photos, homeCoordinate: home, homeCountryCode: "BE")
+        XCTAssertEqual(trips.count, 1, "A night away in the home country is a trip")
+        XCTAssertEqual(trips[0].countryCodes, ["BE"])
+    }
+
+    func testDayOutFarFromHomeIsATrip() {
+        let photos = (10...12).map { photo(durbuy, day: 0, seq: $0) }
+        let trips = detector.detect(from: photos, homeCoordinate: home, homeCountryCode: "BE")
+        XCTAssertEqual(trips.count, 1, "A day out 95 km from home with a few photos is a trip")
+    }
+
+    func testShortOutingNearHomeIsNotATrip() {
+        let photos = (10...13).map { photo(namur, day: 0, seq: $0) }
+        let trips = detector.detect(from: photos, homeCoordinate: home, homeCountryCode: "BE")
+        XCTAssertTrue(trips.isEmpty, "A day in a town just outside the home radius isn't a trip")
+    }
+
+    func testTwoArdennesWeekendsAreTwoTrips() {
+        // Nothing shot at home in between: close to home, a week without photos means home.
+        let photos = [photo(durbuy, day: 0, seq: 10), photo(durbuy, day: 1, seq: 10),
+                      photo(durbuy, day: 7, seq: 10), photo(durbuy, day: 8, seq: 10)]
+        let trips = detector.detect(from: photos, homeCoordinate: home, homeCountryCode: "BE")
+        XCTAssertEqual(trips.count, 2)
+    }
+
+    func testArdennesIntoLuxembourgIsOneRoadTrip() {
+        let photos = (9...11).map { photo(durbuy, day: 0, seq: $0) } + [photo(luxembourg, day: 1, seq: 10)]
+        let trips = detector.detect(from: photos, homeCoordinate: home, homeCountryCode: "BE")
+        XCTAssertEqual(trips.count, 1, "Driving on across the border is one trip")
+        XCTAssertEqual(trips[0].countryCodes, ["BE", "LU"])
+    }
+
+    func testInternshipPlaceIsNotATripButWeekendsFromItAre() {
+        let internship = HomePlace(name: "Lyon", latitude: lyon.lat, longitude: lyon.lon, kind: .lived,
+                                   from: Date(timeIntervalSince1970: 0),
+                                   until: Date(timeIntervalSince1970: 40 * 86_400))
+        let photos = stride(from: 0, through: 30, by: 3).map { photo(lyon, day: $0, seq: 12) }
+            + [photo(paris, day: 10, seq: 14), photo(paris, day: 11, seq: 10)]
+        let trips = detector.detect(from: photos, homeCoordinate: home, homeCountryCode: "BE",
+                                    places: [internship])
+        XCTAssertEqual(trips.count, 1, "Only the Paris weekend is a trip")
+        XCTAssertEqual(trips[0].countryCodes, ["FR"])
+        XCTAssertEqual(trips[0].cities, ["Paris"])
+    }
+
+    func testPlaceOnlyAppliesInItsPeriod() {
+        let internship = HomePlace(name: "Lyon", latitude: lyon.lat, longitude: lyon.lon, kind: .lived,
+                                   from: Date(timeIntervalSince1970: 0),
+                                   until: Date(timeIntervalSince1970: 10 * 86_400))
+        let photos = [photo(lyon, day: 100, seq: 12), photo(lyon, day: 101, seq: 12)]
+        let trips = detector.detect(from: photos, homeCoordinate: home, homeCountryCode: "BE",
+                                    places: [internship])
+        XCTAssertEqual(trips.count, 1, "A visit to Lyon years after the internship is a trip again")
+    }
 }

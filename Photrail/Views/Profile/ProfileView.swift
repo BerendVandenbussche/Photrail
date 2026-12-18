@@ -417,8 +417,8 @@ struct ProfileView: View {
 
             settingsSection("Photo library") {
                 Button { showHomePicker = true } label: {
-                    row(icon: "house.fill", title: "Home",
-                        detail: appVM.homeDisplayName ?? String(localized: "Not set"))
+                    row(icon: "house.fill", title: "Home & Places",
+                        detail: homeDetail)
                 }
                 .buttonStyle(.plain)
 
@@ -498,6 +498,13 @@ struct ProfileView: View {
     }
 
     private var rowDivider: some View { Divider().padding(.leading, 52) }
+
+    /// "Ghent", or "Ghent +2" with other places.
+    private var homeDetail: String {
+        let home = appVM.homeDisplayName ?? String(localized: "Not set")
+        let others = appVM.homePlaces.count
+        return others == 0 ? home : "\(home) +\(others)"
+    }
 
     /// Reports the debug override's state in the row itself, so it can't be left on by
     /// accident. Always nil in Release.

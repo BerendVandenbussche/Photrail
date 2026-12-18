@@ -4,7 +4,8 @@ import Foundation
 /// No side effects, fully testable, runs synchronously on whatever actor calls it.
 struct StatisticsEngine: Sendable {
     /// - Parameters:
-    ///   - homeCountryCode: excluded from trip detection so home life isn't counted as trips.
+    ///   - homeCountryCode: trips within it are held to a minimum (see `TripDetector`).
+    ///   - places: the user's other places; photos there aren't trips, like at home.
     ///   - manualTrips: trips the user entered by hand (no photos) — their countries and
     ///     places are merged into the country/continent stats, and dated ones are synthesized
     ///     into `Trip` rows so they appear alongside photo trips.
@@ -13,6 +14,7 @@ struct StatisticsEngine: Sendable {
     func compute(from photos: [GeoPhoto],
                  homeCountryCode: String? = nil,
                  homeCoordinate: GeoPhoto.Coordinate? = nil,
+                 places: [HomePlace] = [],
                  manualTrips: [ManualTrip] = [],
                  excludedPhotoIDs: Set<String> = []) -> TravelStats {
         let geocoded = photos.filter {
@@ -32,7 +34,8 @@ struct StatisticsEngine: Sendable {
         // Photo-detected trips, plus synthetic trips for the user's dated manual entries.
         let detectedTrips = TripDetector().detect(from: geocoded,
                                                   homeCoordinate: homeCoordinate,
-                                                  homeCountryCode: homeCountryCode)
+                                                  homeCountryCode: homeCountryCode,
+                                                  places: places)
         let manualSynthTrips = manualTrips.compactMap(Self.synthesizeTrip)
         let trips = (detectedTrips + manualSynthTrips).sorted { $0.startDate < $1.startDate }
 

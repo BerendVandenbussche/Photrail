@@ -24,28 +24,63 @@ enum GameCenterService {
     static var isAuthenticated: Bool { GKLocalPlayer.local.isAuthenticated }
 
     /// Signs the player in. `interactive` shows Apple's sign-in sheet when needed (turning the
-    /// toggle on); otherwise a player who isn't signed in on this iPhone just stays signed out
-    /// (on launch — no sheet the user didn't ask for).
+    /// toggle on, "Try again"); otherwise a player who isn't signed in on this iPhone just stays
+    /// signed out (on launch — no sheet the user didn't ask for).
+    ///
+    /// GameKit keeps one handler and calls it again whenever the sign-in state changes, so it's
+    /// installed once and every caller waits on the next answer. Setting a new handler per call
+    /// (as before) left the sheet open twice over and earlier callers waiting forever.
     static func authenticate(interactive: Bool) async -> Bool {
-        if GKLocalPlayer.local.isAuthenticated { return true }
-        let once = Once()
-        return await withCheckedContinuation { continuation in
-            GKLocalPlayer.local.authenticateHandler = { viewController, _ in
-                Task { @MainActor in
-                    // No floating Game Center button over the app.
-                    GKAccessPoint.shared.isActive = false
-                    if let viewController, interactive, !once.done,
-                       let top = SharePresenter.topViewController() {
-                        // The handler fires again once the user signs in or cancels.
-                        top.present(viewController, animated: true)
-                        return
-                    }
-                    guard !once.done else { return }
-                    once.done = true
-                    continuation.resume(returning: GKLocalPlayer.local.isAuthenticated)
+        if isAuthenticated { return true }
+        installHandlerIfNeeded()
+        if hasAnswered {
+            // Signed out. Without a sheet from GameKit (cancelled too often, or Game Center
+            // restricted) there is nothing to show: signing in is up to Settings now.
+            guard interactive, let sheet = pendingSignIn else { return false }
+            present(sheet)
+        }
+        return await withCheckedContinuation { waiters.append((interactive, $0)) }
+    }
+
+    private static var handlerInstalled = false
+    /// Whether GameKit has answered at least once since launch.
+    private static var hasAnswered = false
+    /// Apple's sign-in sheet from GameKit's last answer, while signed out.
+    private static var pendingSignIn: UIViewController?
+    private static var waiters: [(interactive: Bool, continuation: CheckedContinuation<Bool, Never>)] = []
+
+    private static func installHandlerIfNeeded() {
+        guard !handlerInstalled else { return }
+        handlerInstalled = true
+        GKLocalPlayer.local.authenticateHandler = { viewController, _ in
+            Task { @MainActor in
+                // No floating Game Center button over the app.
+                GKAccessPoint.shared.isActive = false
+                hasAnswered = true
+                pendingSignIn = viewController
+                if let viewController {
+                    // Signed out, with a sheet to offer. Silent callers get their "no" now;
+                    // someone who asked sees the sheet and waits for the next answer, which
+                    // GameKit sends once they sign in or cancel.
+                    let silent = waiters.filter { !$0.interactive }
+                    waiters.removeAll { !$0.interactive }
+                    silent.forEach { $0.continuation.resume(returning: false) }
+                    if !waiters.isEmpty { present(viewController) }
+                    return
                 }
+                let signedIn = isAuthenticated
+                let all = waiters
+                waiters.removeAll()
+                all.forEach { $0.continuation.resume(returning: signedIn) }
             }
         }
+    }
+
+    /// Shows the sign-in sheet unless it's already up.
+    private static func present(_ sheet: UIViewController) {
+        guard sheet.presentingViewController == nil, sheet.viewIfLoaded?.window == nil,
+              let top = SharePresenter.topViewController(), top !== sheet else { return }
+        top.present(sheet, animated: true)
     }
 
     /// Reports every unlocked achievement. Idempotent: Game Center keeps the highest value,
@@ -189,8 +224,6 @@ enum GameCenterService {
         controller.gameCenterDelegate = DashboardDelegate.shared
         top.present(controller, animated: true)
     }
-
-    private final class Once { var done = false }
 
     private final class DashboardDelegate: NSObject, GKGameCenterControllerDelegate {
         static let shared = DashboardDelegate()

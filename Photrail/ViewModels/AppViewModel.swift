@@ -44,6 +44,7 @@ final class AppViewModel {
         didSet {
             refreshCountryCoverage()
             checkAchievements()
+            refreshPlaceSuggestions()
         }
     }
 
@@ -740,10 +741,12 @@ final class AppViewModel {
             dayNumber = postcardDayNumber(day: now, tripID: trip.id)
         } else if let lat = today.latitude, let lon = today.longitude,
                   let home = homeCountryCode,
+                  !HomeAreas(home: nil, places: homePlaces)
+                      .contains(.init(latitude: lat, longitude: lon), at: now),
                   let match = await offlineGeocoder.match(latitude: lat, longitude: lon),
                   match.code != home {
             // No plan and no trip in the stats yet (a background launch, or the first day):
-            // photos abroad are enough.
+            // photos abroad are enough — but not at a place the user lives or works.
             flag = CountryCatalog.flag(for: match.code)
             place = CountryCatalog.name(for: match.code)
             dayNumber = nil
@@ -771,8 +774,10 @@ final class AppViewModel {
     /// back off. Turning it off stops reporting — Apple keeps what was already sent.
     var gameCenterEnabled: Bool = false {
         didSet {
+            // Restoring the saved value at launch isn't the user turning it on: no sheet then.
+            let wasSaved = UserDefaults.standard.bool(forKey: "gameCenterEnabled")
             UserDefaults.standard.set(gameCenterEnabled, forKey: "gameCenterEnabled")
-            if gameCenterEnabled && !oldValue {
+            if gameCenterEnabled && !oldValue && !wasSaved {
                 Task { await connectGameCenter(interactive: true) }
             }
             if !gameCenterEnabled {
@@ -968,6 +973,7 @@ final class AppViewModel {
         homeLatitude = latitude
         homeLongitude = longitude
         homeCountryCode = countryCode   // triggers recomputePersonality()
+        Task { await refreshAfterHomeChange() }
     }
 
     /// Clear the configured home.
@@ -976,6 +982,94 @@ final class AppViewModel {
         homeLatitude = nil
         homeLongitude = nil
         homeCountryCode = nil            // triggers recomputePersonality()
+        Task { await refreshAfterHomeChange() }
+    }
+
+    // MARK: - Places
+
+    /// The user's other places — where they lived, work or study, or family they visit often.
+    /// Photos there aren't trips, just like at home; the countries still count.
+    var homePlaces: [HomePlace] = HomePlaceStore.load() {
+        didSet {
+            guard homePlaces != oldValue else { return }
+            HomePlaceStore.save(homePlaces)
+            refreshPlaceSuggestions()
+            Task {
+                await refreshAfterHomeChange()
+                await recomputePersonality()
+            }
+        }
+    }
+
+    /// Adds a place, or replaces the one with the same id.
+    func savePlace(_ place: HomePlace) {
+        if let index = homePlaces.firstIndex(where: { $0.id == place.id }) {
+            homePlaces[index] = place
+        } else {
+            homePlaces.append(place)
+        }
+    }
+
+    func deletePlace(id: HomePlace.ID) {
+        homePlaces.removeAll { $0.id == id }
+    }
+
+    /// "This wasn't a trip": turns the trip into a place, at its most photographed stop and,
+    /// for where the user lived or worked, for the trip's dates.
+    func markAsPlace(_ trip: Trip, kind: HomePlace.Kind) {
+        let stop = trip.stops.max { $0.photoCount < $1.photoCount }
+        let name = stop?.name ?? trip.cities.first ?? trip.country
+        let coordinate = stop.map { GeoPhoto.Coordinate(latitude: $0.latitude, longitude: $0.longitude) }
+            ?? trip.coordinate
+        let dated = kind != .family
+        savePlace(HomePlace(name: name, latitude: coordinate.latitude, longitude: coordinate.longitude,
+                            kind: kind,
+                            from: dated ? trip.startDate : nil,
+                            until: dated ? trip.endDate : nil))
+    }
+
+    /// Places Photrail thinks aren't travel (lived there, family or friends), for the user to
+    /// confirm. Best first; the Dashboard shows the first, a trip page the one it belongs to.
+    private(set) var placeSuggestions: [PlaceSuggestion] = []
+
+    /// Suggestions answered with "It's a trip", by id.
+    private var dismissedPlaceSuggestions: Set<String> =
+        Set(UserDefaults.standard.stringArray(forKey: "dismissedPlaceSuggestions") ?? []) {
+        didSet {
+            UserDefaults.standard.set(Array(dismissedPlaceSuggestions), forKey: "dismissedPlaceSuggestions")
+            refreshPlaceSuggestions()
+        }
+    }
+
+    private func refreshPlaceSuggestions() {
+        let updated = PlaceSuggestionEngine().suggestions(trips: stats.trips, places: homePlaces,
+                                                          dismissed: dismissedPlaceSuggestions)
+        if updated != placeSuggestions { placeSuggestions = updated }
+    }
+
+    /// The suggestion a trip is part of, for its page.
+    func placeSuggestion(for trip: Trip) -> PlaceSuggestion? {
+        placeSuggestions.first { $0.tripIDs.contains(trip.id) }
+    }
+
+    func acceptPlaceSuggestion(_ suggestion: PlaceSuggestion) {
+        savePlace(suggestion.place)
+    }
+
+    /// "It's a trip": never suggested again.
+    func dismissPlaceSuggestion(_ suggestion: PlaceSuggestion) {
+        dismissedPlaceSuggestions.insert(suggestion.id)
+    }
+
+    /// Trips and memories depend on home and the places: rebuild both.
+    private func refreshAfterHomeChange() async {
+        await refreshStatsWithManual()
+        if let stored = try? await store.allPhotos() {
+            memories = MemoriesEngine().memories(from: stored, homeCoordinate: homeCoordinate,
+                                                 homeCountryCode: homeCountryCode,
+                                                 places: homePlaces,
+                                                 excludedPhotoIDs: excludedPhotoIDs)
+        }
     }
 
     /// Display name for the configured home.
@@ -1594,7 +1688,7 @@ final class AppViewModel {
     private func refreshStatsWithManual() async {
         let photos = (try? await store.allPhotos()) ?? []
         stats = statsEngine.compute(from: photos, homeCountryCode: homeCountryCode,
-                                    homeCoordinate: homeCoordinate, manualTrips: manualTrips, excludedPhotoIDs: excludedPhotoIDs)
+                                    homeCoordinate: homeCoordinate, places: homePlaces, manualTrips: manualTrips, excludedPhotoIDs: excludedPhotoIDs)
         // Excluding a photo can move a trip's first day, and with it the trip's id. Only once a
         // scan has finished: before that the stored photos can be half a reindex.
         if hasFinishedScan && !scanProgress.isActive { relinkTripData() }
@@ -1604,6 +1698,10 @@ final class AppViewModel {
 
     /// Set once a scan has run to the end this session, so the stored photos are complete.
     @ObservationIgnored private var hasFinishedScan = false
+
+    /// False until the dashboard has something true to show: the stored trips, or the end of
+    /// a scan. Until then it shows placeholders, not a "no photos" state that's about to be wrong.
+    private(set) var hasLoadedStats = false
 
     /// Moves names, notes, flights and the rest to trips whose id changed (see `TripIdentity`),
     /// and shows a moved name right away: `TripDetector` read the names before they moved.
@@ -1703,6 +1801,7 @@ final class AppViewModel {
         // Manual countries are intentionally excluded from a year recap (they have no date).
         let yearStats = statsEngine.compute(from: yearPhotos, homeCountryCode: homeCountryCode,
                                             homeCoordinate: homeCoordinate,
+                                            places: homePlaces,
                                             excludedPhotoIDs: excludedPhotoIDs)
 
         var wonderByPhoto: [String: String] = [:]
@@ -1867,6 +1966,7 @@ final class AppViewModel {
             UserDefaults.standard.removeObject(forKey: changeTokenKey)
             TripInsightsStore.clearAll()
             stats = .empty
+            hasLoadedStats = false
             startForegroundScan()
         }
     }
@@ -1904,11 +2004,13 @@ final class AppViewModel {
         // Load stored stats immediately so the dashboard isn't empty
         Task {
             if let stored = try? await store.allPhotos(), !stored.isEmpty {
-                stats = statsEngine.compute(from: stored, homeCountryCode: homeCountryCode, homeCoordinate: homeCoordinate, manualTrips: manualTrips, excludedPhotoIDs: excludedPhotoIDs)
+                stats = statsEngine.compute(from: stored, homeCountryCode: homeCountryCode, homeCoordinate: homeCoordinate, places: homePlaces, manualTrips: manualTrips, excludedPhotoIDs: excludedPhotoIDs)
                 memories = MemoriesEngine().memories(from: stored, homeCoordinate: homeCoordinate,
                                                      homeCountryCode: homeCountryCode,
+                                                     places: homePlaces,
                                                      excludedPhotoIDs: excludedPhotoIDs)
                 publishWidgetStats()
+                hasLoadedStats = true
                 await refreshHomeAirports()
             }
         }
@@ -1990,7 +2092,7 @@ final class AppViewModel {
 
             // Seed the set of countries already known so new-country detection starts clean.
             let stored = (try? await store.allPhotos()) ?? []
-            stats = statsEngine.compute(from: stored, homeCountryCode: homeCountryCode, homeCoordinate: homeCoordinate, manualTrips: manualTrips, excludedPhotoIDs: excludedPhotoIDs)
+            stats = statsEngine.compute(from: stored, homeCountryCode: homeCountryCode, homeCoordinate: homeCoordinate, places: homePlaces, manualTrips: manualTrips, excludedPhotoIDs: excludedPhotoIDs)
             scanSeenCountryCodes = Set(stored.compactMap { $0.isGeocoded ? $0.countryCode : nil })
 
             // Phase 2b: resolve countries OFFLINE for new photos (instant, no network).
@@ -2020,6 +2122,7 @@ final class AppViewModel {
             // is already persisted row-by-row, so there is nothing to flush.
         } catch {
             scanProgress = .failed(error.localizedDescription)
+            hasLoadedStats = true
         }
     }
 
@@ -2064,7 +2167,7 @@ final class AppViewModel {
             try await store.applyCountries(rows)
 
             processed += chunk.count
-            let snapshot = statsEngine.compute(from: (try? await store.allPhotos()) ?? [], homeCountryCode: homeCode, homeCoordinate: homeCoordinate, manualTrips: manualTrips, excludedPhotoIDs: excludedPhotoIDs)
+            let snapshot = statsEngine.compute(from: (try? await store.allPhotos()) ?? [], homeCountryCode: homeCode, homeCoordinate: homeCoordinate, places: homePlaces, manualTrips: manualTrips, excludedPhotoIDs: excludedPhotoIDs)
             let progress = Double(processed) / Double(total)
             await MainActor.run {
                 guard self.scanGeneration == generation else { return }
@@ -2098,7 +2201,7 @@ final class AppViewModel {
                 try? await store.applyCity(id: result.id, city: result.city, hasLocality: result.hasLocality)
             }
             done += chunk.count
-            let snapshot = statsEngine.compute(from: (try? await store.allPhotos()) ?? [], homeCountryCode: homeCode, homeCoordinate: homeCoordinate, manualTrips: manualTrips, excludedPhotoIDs: excludedPhotoIDs)
+            let snapshot = statsEngine.compute(from: (try? await store.allPhotos()) ?? [], homeCountryCode: homeCode, homeCoordinate: homeCoordinate, places: homePlaces, manualTrips: manualTrips, excludedPhotoIDs: excludedPhotoIDs)
             let progress = Double(done) / Double(total)
             await MainActor.run {
                 guard self.scanGeneration == generation else { return }
@@ -2109,9 +2212,10 @@ final class AppViewModel {
 
         try Task.checkCancellation()
         let finalPhotos = (try? await store.allPhotos()) ?? []
-        stats = statsEngine.compute(from: finalPhotos, homeCountryCode: homeCode, homeCoordinate: homeCoordinate, manualTrips: manualTrips, excludedPhotoIDs: excludedPhotoIDs)
+        stats = statsEngine.compute(from: finalPhotos, homeCountryCode: homeCode, homeCoordinate: homeCoordinate, places: homePlaces, manualTrips: manualTrips, excludedPhotoIDs: excludedPhotoIDs)
         memories = MemoriesEngine().memories(from: finalPhotos, homeCoordinate: homeCoordinate,
                                              homeCountryCode: homeCode,
+                                             places: homePlaces,
                                              excludedPhotoIDs: excludedPhotoIDs)
     }
 
@@ -2224,14 +2328,17 @@ final class AppViewModel {
     /// Recompute the travel personality profile off the main actor and cache it.
     /// Skips work when the library signature is unchanged since the last computation.
     private func recomputePersonality() async {
-        let photos = (try? await store.allPhotos()) ?? []
+        // Photos at the user's other places are everyday life, like those near home.
+        let placeAreas = HomeAreas(home: nil, places: homePlaces)
+        let photos = ((try? await store.allPhotos()) ?? []).filter { !placeAreas.contains($0) }
         guard !photos.isEmpty else { return }
 
         let geocodedCount = photos.lazy.filter { $0.isGeocoded }.count
         let home = homeCoordinate
         // Bump the trailing version to force a recompute when scoring logic changes.
         // `insightsEnabled` is part of the signature so toggling Health opt-in recomputes.
-        let signature = "v13-\(geocodedCount)-\(stats.trips.count)-\(homeCountryCode ?? "")-\(homeName ?? "")-hk\(insightsEnabled ? 1 : 0)"
+        let signature = "v14-\(geocodedCount)-\(stats.trips.count)-\(homeCountryCode ?? "")-\(homeName ?? "")-hk\(insightsEnabled ? 1 : 0)"
+            + "-p\(homePlaces.signature)"
         let signatureKey = "personalitySignature"
         if personalityProfile != nil,
            UserDefaults.standard.string(forKey: signatureKey) == signature {
@@ -2463,6 +2570,7 @@ final class AppViewModel {
 
     private func completeScan() async {
         hasFinishedScan = true
+        hasLoadedStats = true
         relinkTripData()
         await reconcilePlannedTrips()
         await refreshHomeAirports()

@@ -83,12 +83,26 @@ struct DashboardView: View {
                             .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     }
 
+                    // A place that looks like everyday life, not travel: ask, one at a time.
+                    // Not mid-scan, when trips are still half built.
+                    if !scanProgress.isActive, let suggestion = appVM.placeSuggestions.first {
+                        PlaceSuggestionCard(suggestion: suggestion)
+                            .padding(.horizontal, 20)
+                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    }
+
                     // Mini-map peek → opens the Map tab
                     Button { appVM.selectedTab = .map } label: {
                         ZStack(alignment: .bottomTrailing) {
                             WorldMapView(countries: stats.countries)
                                 .frame(height: 180)
                                 .allowsHitTesting(false)
+                                .overlay {
+                                    // Countries fill in once the stored trips load.
+                                    if !appVM.hasLoadedStats && stats.countries.isEmpty {
+                                        Color.clear.shimmering().transition(.opacity)
+                                    }
+                                }
                             HStack(spacing: 5) {
                                 Image(systemName: "arrow.up.left.and.arrow.down.right")
                                     .font(.system(size: 12, weight: .semibold))
@@ -140,6 +154,12 @@ struct DashboardView: View {
 
                         recentTripsSection
 
+                    } else if !appVM.hasLoadedStats {
+                        // Still reading the stored trips (or the first scan): placeholders,
+                        // so a returning user never sees "no photos" flash by.
+                        DashboardPlaceholder()
+                            .padding(.horizontal, 20)
+                            .transition(.opacity)
                     } else if !scanProgress.isActive {
                         // Empty state — scan finished but no geotagged photos found
                         EmptyStateView(libraryImageCount: appVM.libraryImageCount)
@@ -151,6 +171,7 @@ struct DashboardView: View {
                 .padding(.top, 16)
                 .animation(.spring(response: 0.4), value: stats.countryCount)
                 .animation(.spring(response: 0.4), value: scanProgress == .idle)
+                .animation(.easeOut(duration: 0.3), value: appVM.hasLoadedStats)
             }
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
@@ -638,4 +659,32 @@ private struct LocationDataGuideLink: View {
 #Preview {
     DashboardView()
         .environment(AppViewModel.preview)
+}
+
+/// Grey cards in the shape of the dashboard, shimmering while the stored trips load.
+private struct DashboardPlaceholder: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            HStack(spacing: 12) {
+                ForEach(0..<3, id: \.self) { _ in block(height: 72) }
+            }
+            block(height: 110)
+            block(height: 140)
+            VStack(alignment: .leading, spacing: 12) {
+                block(height: 18).frame(width: 140)
+                block(height: 90)
+                block(height: 90)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(Text("Loading your trips"))
+    }
+
+    private func block(height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 16)
+            .fill(Color(.secondarySystemBackground))
+            .frame(height: height)
+            .shimmering()
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
 }
