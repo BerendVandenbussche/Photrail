@@ -222,8 +222,10 @@ extension View {
 
     /// A hero image that scrolls away slower than the page and stretches when pulled down.
     /// Clip it to its own frame first; the stretch grows upward out of that frame.
-    func parallaxHero(_ offset: ScrollOffset, height: CGFloat) -> some View {
-        modifier(ParallaxHero(offset: offset, height: height))
+    /// - Parameter isEnabled: off while a sheet is still opening: its scroll view reports a pull
+    ///   during the transition, which would stretch the image for a moment.
+    func parallaxHero(_ offset: ScrollOffset, height: CGFloat, isEnabled: Bool = true) -> some View {
+        modifier(ParallaxHero(offset: offset, height: height, isEnabled: isEnabled))
     }
 
     /// Fades out over the first `distance` points of scrolling, e.g. a hero's title.
@@ -235,10 +237,11 @@ extension View {
 private struct ParallaxHero: ViewModifier {
     let offset: ScrollOffset
     let height: CGFloat
+    let isEnabled: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        let y = reduceMotion ? 0 : offset.y
+        let y = reduceMotion || !isEnabled ? 0 : offset.y
         let pull = max(0, -y)
         content
             .scaleEffect(1 + pull / max(height, 1), anchor: .bottom)

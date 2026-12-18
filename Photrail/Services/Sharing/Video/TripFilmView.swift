@@ -641,7 +641,7 @@ struct TripFilmView: View {
 /// The fallback matters more than it looks. Under "Optimize iPhone Storage" a photo can be
 /// missing; on a plane, *every* map is missing. A scene that quietly loses its terrain still
 /// tells you where you went; a black rectangle doesn't.
-private struct MapLayer: View {
+struct MapLayer: View {
     let shot: MapShot?
     /// Used to project by hand when `shot` is nil.
     let coordinates: [CLLocationCoordinate2D]

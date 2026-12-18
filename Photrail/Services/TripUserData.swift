@@ -37,6 +37,7 @@ enum TripUserData {
         Entry(key: TripNoteStore.key, shape: .dictionary),
         Entry(key: TripCoverStore.key, shape: .dictionary),
         Entry(key: TripFlightStore.key, shape: .jsonDictionary),
+        Entry(key: TripTransportStore.key, shape: .dictionary),
         Entry(key: TripFlightHintStore.key, shape: .idList),
         Entry(key: notifiedTripsKey, shape: .idList),
         Entry(key: FreeFilmAllowance.key, shape: .singleID),

@@ -83,6 +83,7 @@ final class TripIdentityTests: XCTestCase {
         defaults.set(["trip-x", "trip-a"], forKey: TripFlightHintStore.key)
         defaults.set(["trip-a"], forKey: TripUserData.notifiedTripsKey)
         defaults.set("trip-a", forKey: FreeFilmAllowance.key)
+        defaults.set(["trip-a": ["car", "boat"]], forKey: TripTransportStore.key)
 
         TripUserData.move(from: "trip-a", to: "trip-b", in: defaults)
 
@@ -95,6 +96,7 @@ final class TripIdentityTests: XCTestCase {
         XCTAssertEqual(defaults.stringArray(forKey: TripFlightHintStore.key), ["trip-x", "trip-b"])
         XCTAssertEqual(defaults.stringArray(forKey: TripUserData.notifiedTripsKey), ["trip-b"])
         XCTAssertEqual(defaults.string(forKey: FreeFilmAllowance.key), "trip-b")
+        XCTAssertEqual(defaults.dictionary(forKey: TripTransportStore.key) as? [String: [String]], ["trip-b": ["car", "boat"]])
         XCTAssertFalse(TripUserData.hasData(for: "trip-a", in: defaults))
     }
 

@@ -42,7 +42,7 @@ struct WhatsNewAnnouncement: Identifiable, Sendable {
 
 enum WhatsNew {
     /// The announcement for this release, or `nil` for none.
-    static let current: WhatsNewAnnouncement? = places
+    static let current: WhatsNewAnnouncement? = relive
 
     /// 5.5: sharing. Many users never found the films and share cards behind the toolbar icon.
     static let sharing = WhatsNewAnnouncement(
@@ -114,6 +114,22 @@ enum WhatsNew {
             .init(symbol: "sparkles", color: .pink,
                   title: "A smoother start",
                   detail: "No more empty screen while your trips load, and Game Center only asks you to sign in when you turn it on."),
+        ],
+        action: nil
+    )
+
+    /// 5.15: On This Day as a day to relive, with its own film, and how a trip was travelled.
+    static let relive = WhatsNewAnnouncement(
+        id: "relive-1",
+        eyebrow: "New in Photrail",
+        title: "Relive your travels",
+        rows: [
+            .init(symbol: "clock.arrow.circlepath", color: .orange,
+                  title: "On This Day, reimagined",
+                  detail: "On days you travelled in earlier years, relive that day: its route on a map, its morning, afternoon and evening, and a film that rolls back the years. Find it on the Dashboard."),
+            .init(symbol: "car.fill", color: .green,
+                  title: "How did you travel?",
+                  detail: "Add car, train, bus or boat to a trip, not just flights. Flights found in your photos are still suggested."),
         ],
         action: nil
     )

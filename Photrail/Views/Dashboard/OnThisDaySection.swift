@@ -37,7 +37,7 @@ struct OnThisDaySection: View {
             }
         }
         .sheet(item: $selected) { memory in
-            MemoryDetailView(memory: memory).zoomTransition(sourceID: memory.id, in: zoom)
+            MemoryDayView(memory: memory).zoomTransition(sourceID: memory.id, in: zoom)
         }
     }
 }
@@ -46,32 +46,49 @@ struct OnThisDaySection: View {
 
 private struct MemoryCard: View {
     let memory: Memory
+    /// The same photo the day page and the film open on (see `MemoryCoverStore`).
+    @State private var coverID: String?
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            MemoryCover(assetID: memory.coverPhotoID)
-                .frame(height: 180)
+            MemoryCover(assetID: coverID ?? MemoryCoverStore.coverID(for: memory))
+                .frame(height: 220)
                 .clipped()
 
-            LinearGradient(colors: [.clear, .black.opacity(0.75)],
-                           startPoint: .center, endPoint: .bottom)
+            LinearGradient(colors: [.black.opacity(0.15), .clear, .black.opacity(0.8)],
+                           startPoint: .top, endPoint: .bottom)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(memory.yearsAgoText.uppercased())
-                    .font(.system(size: 12, weight: .bold)).tracking(1.2)
-                    .foregroundStyle(.white.opacity(0.85))
+                    .font(.system(size: 11, weight: .heavy)).tracking(1.4)
+                    .foregroundStyle(Color(red: 0.10, green: 0.07, blue: 0.22))
+                    .padding(.horizontal, 9).padding(.vertical, 4)
+                    .background(Capsule().fill(MemoryDayView.accent))
                 Text("\(memory.flag) \(memory.placeText)")
-                    .font(.title3.weight(.bold))
+                    .font(.system(size: 24, weight: .black, design: .rounded))
                     .foregroundStyle(.white)
-                    .lineLimit(1)
-                Text("\(L.photos(memory.photoCount)) · \(memory.year.description)")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.8))
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                HStack(spacing: 6) {
+                    Text("\(L.photos(memory.photoCount)) · \(memory.year.description)")
+                    Spacer()
+                    Label("Relive", systemImage: "play.fill")
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .environment(\.colorScheme, .dark)
+                }
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.9))
             }
             .padding(16)
         }
-        .frame(height: 180)
+        .frame(height: 220)
         .clipShape(RoundedRectangle(cornerRadius: AppCard.radius, style: .continuous))
+        // Pick the day's best photo while the card is on screen, so it's settled before the
+        // day page opens and the page never swaps its cover.
+        .task(id: memory.id) {
+            if let best = await MemoryCoverStore.pickIfNeeded(for: memory) { coverID = best }
+        }
     }
 }
 
@@ -81,17 +98,22 @@ private struct MemoryCover: View {
     @State private var image: UIImage?
 
     var body: some View {
-        Group {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                LinearGradient(colors: [Color(red: 0.31, green: 0.27, blue: 0.9),
-                                        Color(red: 0.55, green: 0.3, blue: 0.85)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
+        LinearGradient(colors: [Color(red: 0.31, green: 0.27, blue: 0.9),
+                                Color(red: 0.55, green: 0.3, blue: 0.85)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+            // In an overlay, so a wide photo can't widen the card's layout.
+            .overlay {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                        .id(ObjectIdentifier(image))
+                        .transition(.opacity)
+                }
             }
-        }
-        .frame(maxWidth: .infinity)
-        .task(id: assetID) { image = await load() }
+            .clipped()
+            .task(id: assetID) {
+                let loaded = await load()
+                withAnimation(.easeInOut(duration: 0.5)) { image = loaded }
+            }
     }
 
     private func load() async -> UIImage? {
@@ -104,181 +126,9 @@ private struct MemoryCover: View {
             options.isNetworkAccessAllowed = true
             options.isSynchronous = false
             PHImageManager.default().requestImage(
-                for: asset, targetSize: CGSize(width: 800, height: 480),
+                for: asset, targetSize: CGSize(width: 1000, height: 660),
                 contentMode: .aspectFill, options: options
             ) { img, _ in continuation.resume(returning: img) }
-        }
-    }
-}
-
-// MARK: - Detail
-
-private struct MemoryDetailView: View {
-    let memory: Memory
-    @Environment(\.dismiss) private var dismiss
-    @Environment(AppViewModel.self) private var appVM
-
-    private let columns = [GridItem(.flexible(), spacing: 3),
-                           GridItem(.flexible(), spacing: 3),
-                           GridItem(.flexible(), spacing: 3)]
-
-    @State private var selected: IdentifiedPhoto?
-    @State private var showShare = false
-    @Namespace private var zoom
-    private struct IdentifiedPhoto: Identifiable { let id: String }
-
-    /// The trip these memory photos belong to (the one sharing the most photo IDs).
-    private var trip: Trip? {
-        let ids = Set(memory.photoIDs)
-        return appVM.stats.trips
-            .map { (trip: $0, overlap: $0.photoIDs.reduce(0) { ids.contains($1) ? $0 + 1 : $0 }) }
-            .filter { $0.overlap > 0 }
-            .max { $0.overlap < $1.overlap }?
-            .trip
-    }
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("\(memory.flag) \(memory.placeText)")
-                        .font(.title2.weight(.bold))
-                    Text("\(memory.yearsAgoText) · \(fullDate)")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 12)
-
-                if let trip {
-                    NavigationLink { TripDetailView(trip: trip) } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "map")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.tint)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("View trip").font(.subheadline.weight(.semibold))
-                                Text(trip.displayName).font(.caption).foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(14)
-                        .card(cornerRadius: AppCard.chipRadius)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
-                }
-
-                LazyVGrid(columns: columns, spacing: 3) {
-                    ForEach(memory.photoIDs, id: \.self) { id in
-                        Button { selected = IdentifiedPhoto(id: id) } label: {
-                            PhotoThumbnail(assetID: id, size: tileSize, cornerRadius: 4)
-                                .zoomSource(id: id, in: zoom)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 3)
-            }
-            .navigationTitle("On This Day")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        showShare = true
-                    } label: {
-                        Image(systemName: "square.and.arrow.up")
-                    }
-                    .accessibilityLabel("Share")
-                }
-                ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } }
-            }
-            .fullScreenCover(item: $selected) {
-                FullScreenPhotoView(assetIDs: memory.photoIDs, startID: $0.id, zoomNamespace: zoom)
-            }
-            .sheet(isPresented: $showShare) { MemoryShareView(memory: memory) }
-        }
-    }
-
-    private var tileSize: CGFloat { (UIScreen.main.bounds.width - 12) / 3 }
-
-    private var fullDate: String {
-        let f = DateFormatter()
-        f.dateStyle = .long
-        return f.string(from: memory.date)
-    }
-}
-
-// MARK: - Share
-
-/// A preview + share sheet for an "On This Day" memory, mirroring the trip share flow.
-private struct MemoryShareView: View {
-    let memory: Memory
-    @Environment(\.dismiss) private var dismiss
-    @State private var cover: UIImage?
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 16) {
-                SharePreviewCanvas(size: MemoryShareCardView.canvasSize) {
-                    MemoryShareCardView(memory: memory, cover: cover)
-                }
-                .task { cover = await loadCover() }
-
-                Button { share() } label: {
-                    Label("Share", systemImage: "square.and.arrow.up")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity).padding(.vertical, 15)
-                        .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 16))
-                        .foregroundStyle(.white)
-                }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 12)
-            }
-            .navigationTitle("Share Memory")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Cancel") { dismiss() } }
-            }
-        }
-    }
-
-    private func share() {
-        if let image = ShareCardRenderer.render(
-            MemoryShareCardView(memory: memory, cover: cover),
-            baseSize: MemoryShareCardView.canvasSize,
-            opaque: true
-        ) {
-            SharePresenter.present([image])
-        }
-    }
-
-    private func loadCover() async -> UIImage? {
-        // Let Vision pick the best-looking shot from that day, falling back to the cover.
-        let best = await PhotoCurator().bestPhotos(candidateIDs: memory.photoIDs, category: nil, limit: 1)
-        guard let id = best.first ?? memory.coverPhotoID else { return nil }
-        return await withCheckedContinuation { continuation in
-            guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject
-            else { continuation.resume(returning: nil); return }
-            let options = PHImageRequestOptions()
-            options.deliveryMode = .highQualityFormat
-            options.isNetworkAccessAllowed = true
-            options.isSynchronous = false
-            options.resizeMode = .exact
-            var resumed = false
-            PHImageManager.default().requestImage(
-                for: asset, targetSize: CGSize(width: 1080, height: 1920), contentMode: .aspectFill, options: options
-            ) { img, info in
-                let degraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
-                guard !degraded, !resumed else { return }
-                resumed = true
-                continuation.resume(returning: img)
-            }
         }
     }
 }

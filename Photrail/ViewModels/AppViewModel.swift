@@ -318,6 +318,61 @@ final class AppViewModel {
         }
     }
 
+    // MARK: - On this day
+
+    /// The trip an "On this day" memory belongs to: the one sharing the most photos with it.
+    func trip(for memory: Memory) -> Trip? {
+        let ids = Set(memory.photoIDs)
+        return stats.trips
+            .map { (trip: $0, overlap: $0.photoIDs.reduce(0) { ids.contains($1) ? $0 + 1 : $0 }) }
+            .filter { $0.overlap > 0 }
+            .max { $0.overlap < $1.overlap }?
+            .trip
+    }
+
+    /// The memory told as a day, for its page and its film.
+    func memoryDay(for memory: Memory) async -> MemoryDay {
+        let all = (try? await store.allPhotos()) ?? []
+        var day = MemoryDayBuilder.make(memory: memory, photos: all, allPhotos: all,
+                                        trip: trip(for: memory), home: homeCoordinate)
+        if insightsEnabled, HealthKitService.isAvailable {
+            let start = Calendar.current.startOfDay(for: memory.date)
+            if let end = Calendar.current.date(byAdding: .day, value: 1, to: start),
+               let steps = await healthKit.steps(start: start, end: end), steps > 0 {
+                day.steps = steps
+            }
+        }
+        return day
+    }
+
+    /// Bumped when a trip's transport changes, so views reading `transport(for:)` refresh.
+    private var transportRevision = 0
+
+    /// What the user picked for the trip, without what the flights imply.
+    func chosenTransport(for trip: Trip) -> [TripTransport] {
+        _ = transportRevision
+        return TripTransportStore.transport(for: trip.id)
+    }
+
+    /// How the trip was travelled: what the user picked, plus plane when it has flights.
+    func transport(for trip: Trip) -> [TripTransport] {
+        var modes = chosenTransport(for: trip)
+        if !flights(for: trip).isEmpty, !modes.contains(.plane) { modes.append(.plane) }
+        return TripTransport.allCases.filter(modes.contains)
+    }
+
+    func setTransport(_ modes: Set<TripTransport>, for trip: Trip) {
+        TripTransportStore.setTransport(modes, for: trip.id)
+        transportRevision &+= 1
+    }
+
+    /// Whether to offer flights found in the photos: not once the user said the trip went
+    /// another way (by car only, say).
+    func wantsFlightHint(for trip: Trip) -> Bool {
+        let chosen = chosenTransport(for: trip)
+        return chosen.isEmpty || chosen.contains(.plane)
+    }
+
     // MARK: - Home airports & flight hints
 
     /// The airports you fly from, most used first (`HomeAirports.rank`): learned from photos

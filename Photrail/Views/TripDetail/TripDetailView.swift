@@ -32,6 +32,9 @@ struct TripDetailView: View {
     @State private var customName: String?
     @State private var showRenameEditor = false
     @State private var showFlightsEditor = false
+    @State private var showTransport = false
+    /// Set by the transport sheet's "Add Flights": the flights editor opens once it has closed.
+    @State private var flightsAfterTransport = false
     /// How the trip was probably flown, while it has no flights (see `FlightReconstructor`).
     @State private var flightHint: FlightHint?
     /// The best guess even without evidence, offered in the editor's add menu only.
@@ -201,6 +204,14 @@ struct TripDetailView: View {
                         showFlightHintDetail = false
                     })
             }
+        }
+        .sheet(isPresented: $showTransport, onDismiss: {
+            if flightsAfterTransport {
+                flightsAfterTransport = false
+                showFlightsEditor = true
+            }
+        }) {
+            TransportPickerSheet(trip: trip) { flightsAfterTransport = true }
         }
         .sheet(isPresented: $showFlightsEditor, onDismiss: { editorStartFlights = nil }) {
             FlightsEditorSheet(flights: editorStartFlights ?? appVM.flights(for: trip),
@@ -421,7 +432,9 @@ struct TripDetailView: View {
     /// flights, a guess from the photos at airports takes its place when there is one.
     @ViewBuilder
     private var flightsRow: some View {
-        if let flightHint, appVM.flights(for: trip).isEmpty {
+        // Flights found in the photos are offered first, unless the user said the trip
+        // went another way.
+        if let flightHint, appVM.flights(for: trip).isEmpty, appVM.wantsFlightHint(for: trip) {
             FlightHintCard(
                 hint: flightHint,
                 homeChoices: homeAirportChoices,
@@ -439,7 +452,7 @@ struct TripDetailView: View {
                 })
             .padding(.horizontal, 20)
         } else {
-            addFlightsRow
+            transportRow
         }
     }
 
@@ -457,26 +470,34 @@ struct TripDetailView: View {
         withAnimation(Motion.smooth) { flightHint = nil }
     }
 
-    private var addFlightsRow: some View {
+    /// How the trip was travelled, and its flights when it has any.
+    private var transportRow: some View {
         let flights = appVM.flights(for: trip)
-        return Button { showFlightsEditor = true } label: {
+        let modes = appVM.transport(for: trip)
+        return Button { showTransport = true } label: {
             HStack(spacing: 12) {
-                Image(systemName: flights.isEmpty ? "airplane.departure" : "airplane")
+                Image(systemName: modes.first?.symbol ?? "car.fill")
                     .foregroundStyle(.tint)
                     .frame(width: 24)
-                if flights.isEmpty {
-                    Text("Add flights").foregroundStyle(.primary)
+                if modes.isEmpty {
+                    Text("How did you travel?").foregroundStyle(.primary)
                 } else {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(flights.count) flights").foregroundStyle(.primary)
-                        Text(verbatim: AppViewModel.routeCodes(flights).joined(separator: " → "))
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        if modes == [.plane] && !flights.isEmpty {
+                            Text("\(flights.count) flights").foregroundStyle(.primary)
+                        } else {
+                            Text(TripTransport.listText(modes)).foregroundStyle(.primary)
+                        }
+                        if !flights.isEmpty {
+                            Text(verbatim: AppViewModel.routeCodes(flights).joined(separator: " → "))
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
                     }
                 }
                 Spacer()
-                Image(systemName: flights.isEmpty ? "plus.circle.fill" : "chevron.right")
-                    .font(flights.isEmpty ? .body : .caption)
-                    .foregroundStyle(flights.isEmpty ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                Image(systemName: modes.isEmpty ? "plus.circle.fill" : "chevron.right")
+                    .font(modes.isEmpty ? .body : .caption)
+                    .foregroundStyle(modes.isEmpty ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
             }
             .padding(AppCard.padding)
             .card()
