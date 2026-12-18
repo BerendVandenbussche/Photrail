@@ -22,6 +22,7 @@ struct TripDetailView: View {
     @Environment(\.dismiss) private var dismissPage
     @State private var coverImage: UIImage?
     @State private var showNotATrip = false
+    @State private var showReport = false
     @State private var showSharePreview = false
     @State private var postcardRequest: AppViewModel.PostcardRequest?
     @State private var note: String = ""
@@ -137,6 +138,9 @@ struct TripDetailView: View {
                         Button { showNotATrip = true } label: {
                             Label("This Wasn't a Trip", systemImage: "house.lodge")
                         }
+                        Button { showReport = true } label: {
+                            Label("Report a Problem", systemImage: "exclamationmark.bubble")
+                        }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
@@ -158,6 +162,7 @@ struct TripDetailView: View {
         } message: {
             Text("Photos there won't count as a trip. You can change this under Home & Places.")
         }
+        .sheet(isPresented: $showReport) { ReportTripProblemView(trip: trip) }
         // Its own sheet: this page is itself a root sheet when opened from a notification.
         .sheet(item: $postcardRequest) { PostcardView(request: $0) }
         .sheet(isPresented: $showSharePreview, onDismiss: refreshFilmStatus) {

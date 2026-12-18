@@ -67,6 +67,16 @@
         }
       }
     },
+    "A smoother start" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Een vlottere start"
+          }
+        }
+      }
+    },
     "A weekend in the Ardennes or a road trip across your country now counts: a night away, or a day out far from home." : {
       "localizations" : {
         "nl" : {
@@ -367,6 +377,16 @@
         }
       }
     },
+    "For example: the trip should end on Sunday" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bijvoorbeeld: de reis moet op zondag eindigen"
+          }
+        }
+      }
+    },
     "Friends" : {
       "localizations" : {
         "nl" : {
@@ -487,6 +507,16 @@
         }
       }
     },
+    "It's part of a longer trip" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Het hoort bij een langere reis"
+          }
+        }
+      }
+    },
     "Kind" : {
       "localizations" : {
         "nl" : {
@@ -577,12 +607,42 @@
         }
       }
     },
+    "Next" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volgende"
+          }
+        }
+      }
+    },
     "No friends on Game Center yet" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nog geen vrienden op Game Center"
+          }
+        }
+      }
+    },
+    "No mail app is set up. Paste the report in an email to %@." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Er is geen mail-app ingesteld. Plak het rapport in een e-mail naar %@."
+          }
+        }
+      }
+    },
+    "No more empty screen while your trips load, and Game Center only asks you to sign in when you turn it on." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geen leeg scherm meer terwijl je reizen laden, en Game Center vraagt je pas om aan te melden als je het aanzet."
           }
         }
       }
@@ -737,6 +797,26 @@
         }
       }
     },
+    "Report a Problem" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meld een probleem"
+          }
+        }
+      }
+    },
+    "Report Copied" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapport gekopieerd"
+          }
+        }
+      }
+    },
     "Same route back" : {
       "localizations" : {
         "nl" : {
@@ -847,6 +927,26 @@
         }
       }
     },
+    "Something else" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iets anders"
+          }
+        }
+      }
+    },
+    "Something off?" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klopt er iets niet?"
+          }
+        }
+      }
+    },
     "Suggested flights" : {
       "localizations" : {
         "nl" : {
@@ -867,12 +967,62 @@
         }
       }
     },
+    "Tap ••• on a trip and Report a Problem. Your mail app opens with the report, without photos or exact locations, so you can read it before you send it." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tik op ••• bij een reis en kies Meld een probleem. Je mail-app opent met het rapport, zonder foto's of exacte locaties, zodat je het kunt lezen voor je het verstuurt."
+          }
+        }
+      }
+    },
+    "Tell me more" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertel wat meer"
+          }
+        }
+      }
+    },
+    "The dates are wrong" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De data kloppen niet"
+          }
+        }
+      }
+    },
+    "These are several trips" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dit zijn meerdere reizen"
+          }
+        }
+      }
+    },
     "Thicker round plug with earth" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dikkere ronde stekker met aarding"
+          }
+        }
+      }
+    },
+    "This isn't a trip" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dit is geen reis"
           }
         }
       }
@@ -1097,6 +1247,16 @@
         }
       }
     },
+    "What's wrong?" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wat klopt er niet?"
+          }
+        }
+      }
+    },
     "Where you lived, work or study, or family you visit often. Photos there aren't trips, just like at home. The countries still count." : {
       "localizations" : {
         "nl" : {
@@ -1113,6 +1273,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Werk of studie"
+          }
+        }
+      }
+    },
+    "Wrong places or countries" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verkeerde plekken of landen"
+          }
+        }
+      }
+    },
+    "Your mail app opens with the report, so you can read everything before you send it. It holds no photos, exact locations or dates: only counts per day, the cities and rounded distances from home." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je mail-app opent met het rapport, zodat je alles kunt lezen voor je het verstuurt. Er staan geen foto's, exacte locaties of data in: alleen aantallen per dag, de steden en afgeronde afstanden tot thuis."
           }
         }
       }
@@ -6135,6 +6315,7 @@
       }
     },
     "Search for your home city. Used for the furthest‑trip calculation and to exclude everyday photos near home from your travel personality." : {
+      "extractionState" : "stale",
       "localizations" : {
         "nl" : {
           "stringUnit" : {
@@ -6980,7 +7161,6 @@
       }
     },
     "Test notice on" : {
-      "extractionState" : "stale",
       "localizations" : {
         "nl" : {
           "stringUnit" : {

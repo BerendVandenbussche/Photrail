@@ -1028,6 +1028,14 @@ final class AppViewModel {
                             until: dated ? trip.endDate : nil))
     }
 
+    /// The email body for "Report a Problem" on a trip: see `TripReport`.
+    func tripReportBody(for trip: Trip, problem: TripReport.Problem, details: String) async -> String {
+        let photos = (try? await store.allPhotos()) ?? []
+        return TripReport.body(trip: trip, problem: problem, details: details, photos: photos,
+                               home: homeCoordinate, homeCountryCode: homeCountryCode,
+                               places: homePlaces, system: TripReport.currentSystem)
+    }
+
     /// Places Photrail thinks aren't travel (lived there, family or friends), for the user to
     /// confirm. Best first; the Dashboard shows the first, a trip page the one it belongs to.
     private(set) var placeSuggestions: [PlaceSuggestion] = []

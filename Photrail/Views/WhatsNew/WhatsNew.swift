@@ -108,6 +108,12 @@ enum WhatsNew {
             .init(symbol: "house.lodge.fill", color: .orange,
                   title: "Not a trip?",
                   detail: "Photrail suggests places that look like everyday life, like an internship abroad or weekends with family. Or tap ••• on a trip page."),
+            .init(symbol: "exclamationmark.bubble.fill", color: .purple,
+                  title: "Something off?",
+                  detail: "Tap ••• on a trip and Report a Problem. Your mail app opens with the report, without photos or exact locations, so you can read it before you send it."),
+            .init(symbol: "sparkles", color: .pink,
+                  title: "A smoother start",
+                  detail: "No more empty screen while your trips load, and Game Center only asks you to sign in when you turn it on."),
         ],
         action: nil
     )
