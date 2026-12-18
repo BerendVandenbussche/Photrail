@@ -485,8 +485,9 @@ final class AppViewModel {
 
     /// Show `WhatsNew.current` if it hasn't been shown, and only when nothing else is in the way.
     func checkWhatsNew() {
-        guard let announcement = WhatsNew.current,
-              UserDefaults.standard.string(forKey: Self.whatsNewKey) != announcement.id,
+        let lastSeen = UserDefaults.standard.string(forKey: Self.whatsNewKey)
+        guard let announcement = WhatsNew.current(lastSeen: lastSeen),
+              lastSeen != announcement.id,
               presentedWhatsNew == nil,
               !onboardedThisLaunch,
               navState == .dashboard,

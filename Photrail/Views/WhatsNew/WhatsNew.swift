@@ -42,7 +42,13 @@ struct WhatsNewAnnouncement: Identifiable, Sendable {
 
 enum WhatsNew {
     /// The announcement for this release, or `nil` for none.
-    static let current: WhatsNewAnnouncement? = relive
+    ///
+    /// Someone who skipped a release never saw its sheet, and only one is ever shown, so it
+    /// depends on the last one seen: who saw 5.14's gets just what's new in 5.15, everyone
+    /// else gets both in one sheet. Both have the same id, so either counts as seen.
+    static func current(lastSeen: String?) -> WhatsNewAnnouncement? {
+        lastSeen == places.id ? relive : reliveAndPlaces
+    }
 
     /// 5.5: sharing. Many users never found the films and share cards behind the toolbar icon.
     static let sharing = WhatsNewAnnouncement(
@@ -127,10 +133,20 @@ enum WhatsNew {
             .init(symbol: "clock.arrow.circlepath", color: .orange,
                   title: "On This Day, reimagined",
                   detail: "On days you travelled in earlier years, relive that day: its route on a map, its morning, afternoon and evening, and a film that rolls back the years. Find it on the Dashboard."),
-            .init(symbol: "car.fill", color: .green,
+            .init(symbol: "bus.fill", color: .teal,
                   title: "How did you travel?",
                   detail: "Add car, train, bus or boat to a trip, not just flights. Flights found in your photos are still suggested."),
         ],
+        action: nil
+    )
+
+    /// 5.15 for anyone who missed 5.14's sheet: the On This Day day and film, how a trip was
+    /// travelled, and the biggest of 5.14 — trips closer to home and places.
+    static let reliveAndPlaces = WhatsNewAnnouncement(
+        id: relive.id,
+        eyebrow: "New in Photrail",
+        title: "Relive your travels",
+        rows: relive.rows + places.rows.prefix(3),
         action: nil
     )
 }
