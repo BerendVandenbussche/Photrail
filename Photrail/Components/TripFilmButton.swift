@@ -7,16 +7,15 @@ struct TripFilmButton: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Label("Watch trip film", systemImage: "play.fill")
+            Label("Watch the film", systemImage: "play.fill")
                 .font(.subheadline.weight(.semibold))
             badge
         }
-        .foregroundStyle(.white)
-        .padding(.leading, 14)
-        .padding(.trailing, status == .freeLeft || status == .locked ? 6 : 14)
-        .padding(.vertical, 8)
-        .background(.ultraThinMaterial, in: Capsule())
-        .environment(\.colorScheme, .dark)
+        .foregroundStyle(.black)
+        .padding(.leading, 16)
+        .padding(.trailing, status == .freeLeft || status == .locked ? 6 : 16)
+        .frame(height: 44)
+        .background(.white, in: Capsule())
         .contentShape(Capsule())
     }
 
@@ -27,13 +26,14 @@ struct TripFilmButton: View {
         case .freeLeft:
             Text("1 free")
                 .font(.caption2.weight(.bold))
+                .foregroundStyle(.white)
                 .padding(.horizontal, 8).padding(.vertical, 3)
                 .background(Color.accentColor, in: Capsule())
         case .locked:
             Image(systemName: "lock.fill")
                 .font(.caption2.weight(.bold))
                 .padding(6)
-                .background(.white.opacity(0.2), in: Circle())
+                .background(.black.opacity(0.1), in: Circle())
         case .unlimited, .thisTripIsFree:
             EmptyView()
         }

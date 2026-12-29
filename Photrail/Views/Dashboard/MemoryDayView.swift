@@ -232,7 +232,7 @@ struct MemoryDayView: View {
 
     private func routeSection(_ day: MemoryDay) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "Where the day went", systemImage: "map")
+            SectionHeader(title: "Where the day went")
                 .padding(.horizontal, 20)
             MemoryRouteMap(route: day.route, accent: Self.accent)
                 .frame(height: 260)
@@ -257,7 +257,7 @@ struct MemoryDayView: View {
 
     private func momentsSection(_ day: MemoryDay) -> some View {
         VStack(alignment: .leading, spacing: 22) {
-            SectionHeader(title: "The day, in moments", systemImage: "clock.arrow.circlepath")
+            SectionHeader(title: "The day, in moments")
                 .padding(.horizontal, 20)
             ForEach(day.moments) { moment in
                 VStack(alignment: .leading, spacing: 10) {
@@ -321,7 +321,7 @@ struct MemoryDayView: View {
 
     private func tripSection(_ trip: Trip) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "Part of a trip", systemImage: "suitcase.fill")
+            SectionHeader(title: "Part of a trip")
                 .padding(.horizontal, 20)
             NavigationLink { TripDetailView(trip: trip) } label: {
                 HStack(spacing: 12) {
@@ -448,7 +448,7 @@ private struct MemoryRouteMap: View {
 // MARK: - Photos
 
 /// A photo filling its frame, any aspect (`PhotoThumbnail` is square-only).
-private struct MemoryPhotoTile: View {
+struct MemoryPhotoTile: View {
     let assetID: String
     @State private var image: UIImage?
 

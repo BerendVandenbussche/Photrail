@@ -31,13 +31,14 @@ struct CompareView: View {
                         Label("Share yours back", systemImage: "qrcode")
                             .font(.headline)
                             .frame(maxWidth: .infinity).padding(.vertical, 15)
-                            .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 16))
+                            .background(Color.accentColor, in: RoundedRectangle(cornerRadius: AppCard.radius, style: .continuous))
                             .foregroundStyle(.white)
                     }
                     .padding(.horizontal, AppCard.inset)
                 }
                 .padding(.vertical, 20)
             }
+            .pageBackground()
             .navigationTitle("Compare")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

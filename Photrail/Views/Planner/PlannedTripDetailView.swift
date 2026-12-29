@@ -1,8 +1,9 @@
+import PhotosUI
 import SwiftUI
 
-/// The page of a planned trip: its countries and dates, the countdown (or the day of the trip
-/// while it's underway), and the flights with a map of the route. "Edit" opens the plan
-/// editor; flights have their own editor.
+/// The page of a planned trip: a cover with the countdown (or the day of the trip while it's
+/// underway), its countries and dates, and how it's travelled with the flights on a map. "Edit"
+/// opens the plan editor; transport and flights have their own sheets.
 ///
 /// Looks the plan up by id, so edits show straight away, and closes itself if it's deleted.
 struct PlannedTripDetailView: View {
@@ -12,8 +13,19 @@ struct PlannedTripDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showEditor = false
     @State private var showFlightsEditor = false
+    @State private var showTransport = false
+    /// Set by the transport sheet's "Add Flights": the flights editor opens once it has closed.
+    @State private var flightsAfterTransport = false
     /// The country whose info page is open.
     @State private var infoStay: PlannedTrip.Stay?
+
+    @State private var coverImage: UIImage?
+    @State private var coverID: String?
+    /// Picked with "Add a photo", until it's saved as the cover.
+    @State private var pickedPhoto: PhotosPickerItem?
+    @State private var photoFailed = false
+    /// How far the page has scrolled, for the cover's parallax and title fade.
+    @State private var heroScroll = ScrollOffset()
 
     private var plan: PlannedTrip? { appVM.plannedTrips.first { $0.id == planID } }
 
@@ -30,10 +42,10 @@ struct PlannedTripDetailView: View {
 
     private func content(_ plan: PlannedTrip) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                header(plan)
+            VStack(alignment: .leading, spacing: 30) {
+                hero(plan)
                 countriesSection(plan)
-                flightsSection(plan)
+                travelSection(plan)
                 if plan.isUnderway(), let trip = plan.matchingTrip(in: appVM.stats.trips) {
                     NavigationLink { TripDetailView(trip: trip) } label: {
                         HStack(spacing: 12) {
@@ -50,14 +62,25 @@ struct PlannedTripDetailView: View {
                     .padding(.horizontal, 20)
                 }
             }
-            .padding(.bottom, 24)
+            .padding(.bottom, 30)
         }
+        .trackScrollOffset(heroScroll)
+        .ignoresSafeArea(edges: .top)
+        .pageBackground()
+        // For the back button of pages opened from here; the cover already shows the name.
         .navigationTitle(plan.displayName)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
+            ToolbarItem(placement: .principal) { Text(verbatim: "").accessibilityHidden(true) }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Edit") { showEditor = true }
             }
+        }
+        .task(id: appVM.cover(for: plan)) { await loadCover(plan) }
+        .task(id: pickedPhoto) { await savePickedPhoto() }
+        .alert("That photo couldn't be loaded", isPresented: $photoFailed) {
+            Button("OK", role: .cancel) {}
         }
         .sheet(isPresented: $showEditor) { PlannedTripEditorView(existing: plan) }
         .sheet(item: $infoStay) { stay in
@@ -65,6 +88,18 @@ struct PlannedTripDetailView: View {
                 CountryInfoView(tips: tips)
                     .presentationDetents([.medium, .large])
             }
+        }
+        .sheet(isPresented: $showTransport, onDismiss: {
+            if flightsAfterTransport {
+                flightsAfterTransport = false
+                showFlightsEditor = true
+            }
+        }) {
+            TransportPickerSheet(chosen: plan.transport ?? [],
+                                 flightCount: plan.flights.count,
+                                 isPlanned: true,
+                                 onSelect: { appVM.setTransport($0, forPlan: planID) },
+                                 onEditFlights: { flightsAfterTransport = true })
         }
         .sheet(isPresented: $showFlightsEditor) {
             FlightsEditorSheet(flights: plan.flights,
@@ -76,41 +111,87 @@ struct PlannedTripDetailView: View {
         }
     }
 
-    // MARK: - Header
+    // MARK: - Cover
 
-    private func header(_ plan: PlannedTrip) -> some View {
-        ZStack(alignment: .bottomLeading) {
-            LinearGradient(colors: [Color(red: 0.20, green: 0.18, blue: 0.45),
-                                    Color(red: 0.33, green: 0.20, blue: 0.52)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            Text(plan.flags)
-                .font(.system(size: plan.countryCodes.count > 1 ? 60 : 84))
-                .opacity(0.35)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
-
-            VStack(alignment: .leading, spacing: 4) {
-                if plan.isUnderway() { LiveTripPill().padding(.bottom, 4) }
-                Text(plan.dateRangeText.uppercased())
-                    .font(.system(size: 12, weight: .bold)).tracking(1.2)
-                    .foregroundStyle(.white.opacity(0.85))
-                Text(verbatim: "\(plan.flags) \(plan.displayName)")
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .lineLimit(2).minimumScaleFactor(0.6)
-                Text(statusText(plan))
-                    .font(.headline)
-                    .foregroundStyle(.white.opacity(0.9))
+    private func hero(_ plan: PlannedTrip) -> some View {
+        let cover = appVM.cover(for: plan)
+        return StoryHero(cover: coverImage, coverID: coverID, height: cover == nil ? 300 : 440,
+                         placeholder: plan.flags, scroll: heroScroll) {
+            if plan.isUnderway() {
+                LiveTripPill()
+            } else {
+                // A plan stays for a few days after it ended.
+                StoryPill(text: plan.isOver() ? StoryPill.ago(plan.endDate) : plan.countdownText())
             }
-            .padding(20)
+
+            Text(verbatim: plan.displayName)
+                .font(.system(size: 36, weight: .black, design: .rounded))
+                .foregroundStyle(.white)
+                .lineLimit(2).minimumScaleFactor(0.55)
+                .shadow(color: .black.opacity(0.3), radius: 10, y: 3)
+
+            Text(verbatim: "\(plan.flags)  \(whenText(plan))")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.9))
+                .lineLimit(2)
+
+            // Somewhere new: no photo of theirs to borrow. Changing one is under Edit.
+            if cover == nil {
+                PhotosPicker(selection: $pickedPhoto, matching: .images) {
+                    Label("Add a photo", systemImage: "photo.badge.plus")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .frame(height: 44)
+                        .background(Capsule().fill(.white.opacity(0.18)))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.pressable)
+                .disabled(pickedPhoto != nil)
+                .padding(.top, 4)
+            }
         }
-        .frame(height: 240)
-        .clipped()
     }
 
-    /// "in 21 days", "Tomorrow", or "Day 3 of 14 · Brazil" while underway.
-    private func statusText(_ plan: PlannedTrip) -> String {
-        guard let day = plan.dayNumber() else { return plan.countdownText() }
+    /// Shows the plan's cover. A country that never had one picked gets it here, as on its page.
+    private func loadCover(_ plan: PlannedTrip) async {
+        guard let cover = appVM.cover(for: plan) else {
+            coverImage = nil
+            coverID = nil
+            return
+        }
+        await show(cover)
+        guard case .asset = cover, !Task.isCancelled,
+              let country = CountryCoverStore.borrowed(for: plan, from: appVM.stats.countries),
+              let best = await CountryCoverStore.pickIfNeeded(for: country) else { return }
+        await show(.asset(best))
+    }
+
+    private func show(_ cover: TripCover) async {
+        guard let image = await cover.image(size: CGSize(width: 1200, height: 1400)), !Task.isCancelled else { return }
+        coverImage = image
+        coverID = "\(cover)"
+    }
+
+    private func savePickedPhoto() async {
+        guard let pickedPhoto else { return }
+        let data = try? await pickedPhoto.loadTransferable(type: Data.self)
+        var saved = false
+        if let data, let jpeg = await PlannedTripCoverStore.prepare(data) {
+            saved = appVM.setAddedCover(jpeg, planID: planID)
+        }
+        guard !Task.isCancelled else { return }
+        if saved { Haptics.success() } else { photoFailed = true }
+        self.pickedPhoto = nil
+    }
+
+    /// "19 – 26 Jan 2027, 8 days", or "Day 3 of 14 · Brazil" while underway.
+    private func whenText(_ plan: PlannedTrip) -> String {
+        plan.isUnderway() ? dayText(plan) : "\(plan.dateRangeText), \(L.days(plan.length()))"
+    }
+
+    private func dayText(_ plan: PlannedTrip) -> String {
+        guard let day = plan.dayNumber() else { return plan.dateRangeText }
         var text = String(localized: "Day \(day) of \(plan.length())")
         if plan.countryCodes.count > 1, let stay = plan.stay(on: Date()) {
             text += " · \(stay.localizedCountry)"
@@ -122,7 +203,7 @@ struct PlannedTripDetailView: View {
 
     private func countriesSection(_ plan: PlannedTrip) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: plan.stays.count > 1 ? "Countries" : "Destination")
+            SectionHeader(title: "Where you're going")
                 .padding(.horizontal, 20)
             VStack(spacing: 0) {
                 ForEach(plan.stays) { stay in
@@ -171,70 +252,35 @@ struct PlannedTripDetailView: View {
         return TripTimeZone.zones(countryCode: code).first ?? .current
     }
 
-    // MARK: - Flights
+    // MARK: - Getting there and back
 
-    private func flightsSection(_ plan: PlannedTrip) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "Flights", systemImage: "airplane",
-                          action: plan.flights.isEmpty ? nil : { showFlightsEditor = true },
+    /// How the trip is travelled in one card: the map of the flights, the transport row they are
+    /// first added from, and the flights one by one.
+    private func travelSection(_ plan: PlannedTrip) -> some View {
+        let flights = plan.sortedFlights
+        return VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "Getting there and back",
+                          action: flights.isEmpty ? nil : { showFlightsEditor = true },
                           actionLabel: "Edit")
-                .padding(.horizontal, 20)
-
-            if plan.flights.isEmpty {
-                Button { showFlightsEditor = true } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "airplane.departure").foregroundStyle(.tint)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Add flights").foregroundStyle(.primary)
-                            Text("Getting there, between countries and coming home.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Image(systemName: "plus.circle.fill").foregroundStyle(.tint)
-                    }
-                    .padding(AppCard.padding)
-                    .card()
+            VStack(alignment: .leading, spacing: 0) {
+                if !flights.isEmpty {
+                    FlightRouteMap(flights: flights).frame(height: 220)
                 }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 20)
-            } else {
-                FlightRouteMap(flights: plan.sortedFlights)
-                    .frame(height: 220)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .padding(.horizontal, 20)
-                let groups = FlightSuggestions.grouped(plan.flights)
-                flightGroup("Getting there", groups.outbound)
-                flightGroup("During the trip", groups.during)
-                flightGroup("Coming home", groups.home)
-            }
-        }
-    }
-
-    /// One group of flights (worked out from the flights, so plans saved before the groups
-    /// existed show them too) as a small header and a card; nothing when empty.
-    @ViewBuilder
-    private func flightGroup(_ title: LocalizedStringKey, _ flights: [PlannedTrip.Flight]) -> some View {
-        if !flights.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .textCase(.uppercase)
-                    .padding(.horizontal, 20 + AppCard.padding)
-                    .padding(.top, 4)
-                VStack(spacing: 0) {
-                    ForEach(flights) { flight in
-                        FlightLegLabel(flight: flight)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 10)
-                        if flight.id != flights.last?.id { Divider() }
-                    }
+                TransportRow(modes: plan.transportModes, flights: flights, isPlanned: true) {
+                    showTransport = true
                 }
-                .padding(.horizontal, AppCard.padding)
-                .card()
-                .padding(.horizontal, 20)
+                ForEach(flights) { flight in
+                    Divider().padding(.leading, AppCard.padding)
+                    FlightLegLabel(flight: flight)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, AppCard.padding)
+                        .padding(.vertical, 10)
+                }
             }
+            .background(AppCard.fill)
+            .clipShape(RoundedRectangle(cornerRadius: AppCard.radius, style: .continuous))
         }
+        .padding(.horizontal, 20)
     }
 
     private static func range(_ start: Date, _ end: Date) -> String {

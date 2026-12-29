@@ -16,12 +16,22 @@ actor OfflineCountryGeocoder {
     private struct CountryShape {
         let code: String
         let name: String
+        let continent: Continent?
         let minLat, maxLat, minLon, maxLon: Double
         // multipolygon → polygons → rings → (lat, lon) points
         let polygons: [[[(Double, Double)]]]
     }
 
+    /// A country's borders in less detail, for a map of a whole continent.
+    struct Outline: Sendable {
+        /// Nil for land without a country code of its own, such as Somaliland.
+        let code: String?
+        let continent: Continent?
+        let rings: [[(latitude: Double, longitude: Double)]]
+    }
+
     private var shapes: [CountryShape] = []
+    private var landWithoutCode: [(continent: Continent?, rings: [[(Double, Double)]])] = []
     private var loaded = false
 
     /// Resolve a batch in a single actor hop (far cheaper than one call per photo).
@@ -113,6 +123,24 @@ actor OfflineCountryGeocoder {
         }
     }
 
+    /// All land, thinned to about 5 km between points: finer than a phone shows of a continent.
+    func outlines() -> [Outline] {
+        loadIfNeeded()
+        func thinned(_ rings: [[(Double, Double)]]) -> [[(latitude: Double, longitude: Double)]] {
+            rings.map { ring in
+                var result: [(latitude: Double, longitude: Double)] = []
+                for (lat, lon) in ring {
+                    if let last = result.last, abs(last.latitude - lat) < 0.05, abs(last.longitude - lon) < 0.05 { continue }
+                    result.append((lat, lon))
+                }
+                // Monaco or a tiny island keeps all its points, or nothing would be left of it.
+                return result.count > 2 ? result : ring.map { (latitude: $0.0, longitude: $0.1) }
+            }
+        }
+        return shapes.map { Outline(code: $0.code, continent: $0.continent, rings: thinned($0.polygons.compactMap { $0.first })) }
+            + landWithoutCode.map { Outline(code: nil, continent: $0.continent, rings: thinned($0.rings)) }
+    }
+
     /// The bounding box of a country's borders — used to gauge how much of a country's
     /// extent your photos span ("geographic spread"). Nil if the code is unknown.
     func bounds(for code: String) -> GeoBounds? {
@@ -175,7 +203,6 @@ actor OfflineCountryGeocoder {
                 ?? (props["ISO_A2"] as? String)
                 ?? (props["iso_a2"] as? String) ?? ""
             let code = rawCode.uppercased()
-            guard code.count == 2, code != "-9" else { continue }
             let name = (props["NAME"] as? String) ?? (props["ADMIN"] as? String) ?? code
 
             var polygons: [[[(Double, Double)]]] = []
@@ -185,6 +212,11 @@ actor OfflineCountryGeocoder {
                 polygons = coords.map { rings(from: $0) }
             }
             guard !polygons.isEmpty else { continue }
+            let continent = (props["CONTINENT"] as? String).flatMap { Continent(rawValue: $0) }
+            guard code.count == 2, code != "-9" else {
+                landWithoutCode.append((continent: continent, rings: polygons.compactMap { $0.first }))
+                continue
+            }
 
             var minLat = Double.greatestFiniteMagnitude, maxLat = -Double.greatestFiniteMagnitude
             var minLon = Double.greatestFiniteMagnitude, maxLon = -Double.greatestFiniteMagnitude
@@ -197,7 +229,7 @@ actor OfflineCountryGeocoder {
                 }
             }
 
-            shapes.append(CountryShape(code: code, name: name,
+            shapes.append(CountryShape(code: code, name: name, continent: continent,
                                        minLat: minLat, maxLat: maxLat,
                                        minLon: minLon, maxLon: maxLon,
                                        polygons: polygons))

@@ -20,16 +20,6 @@ struct ProfileView: View {
     private var stats: TravelStats { appVM.stats }
     private var profile: TravelPersonalityProfile? { appVM.personalityProfile }
 
-    /// Years with any trips, most recent first.
-    private var availableYears: [Int] {
-        var years = Set<Int>()
-        for trip in stats.trips {
-            years.insert(Calendar.current.component(.year, from: trip.startDate))
-            years.insert(Calendar.current.component(.year, from: trip.endDate))
-        }
-        return years.sorted(by: >)
-    }
-
     private func refreshNotificationStatus() async {
         notificationsDenied = await NotificationService.authorizationStatus() == .denied
     }
@@ -55,11 +45,9 @@ struct ProfileView: View {
                 VStack(spacing: 28) {
                     avatarHeader
 
-                    snapshot
+                    LifetimeStatStrip()
 
-                    if appVM.explorerRarity > 0 { rarityCard }
-
-                    if stats.countryCount > 0 { compareCard }
+                    if appVM.explorerRarity > 0 || stats.countryCount > 0 { rarityAndCompare }
 
                     if !appVM.hasLifetime {
                         LockedFeaturePrompt(icon: "person.crop.circle.badge.checkmark",
@@ -74,7 +62,7 @@ struct ProfileView: View {
                         personalityPlaceholder
                     }
 
-                    if !availableYears.isEmpty { recapsSection }
+                    if !appVM.recapYears.isEmpty { recapsSection }
 
                     settingsCard
 
@@ -88,6 +76,7 @@ struct ProfileView: View {
                 }
                 .padding(.top, 12)
             }
+            .pageBackground()
             .navigationTitle("Me")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -166,7 +155,7 @@ struct ProfileView: View {
             .buttonStyle(.plain)
 
             Text(profile?.dominantCategory?.title ?? String(localized: "Traveler"))
-                .font(.title2.weight(.bold))
+                .font(.system(.title2, design: .rounded).weight(.heavy))
             if let pct = dominantPercentageText {
                 Text(pct).font(.subheadline).foregroundStyle(.secondary)
             }
@@ -176,10 +165,20 @@ struct ProfileView: View {
     private var dominantPercentageText: String? {
         guard let dominant = profile?.dominantCategory,
               let pct = profile?.categoryPercentages[dominant] else { return nil }
-        return "\(dominant.emoji) \(Int(pct.rounded()))% \(dominant.title)"
+        return String(localized: "Based on \(Int(pct.rounded()))% of your travels")
     }
 
-    private var rarityCard: some View {
+    private var rarityAndCompare: some View {
+        VStack(spacing: 0) {
+            if appVM.explorerRarity > 0 { rarityRow }
+            if appVM.explorerRarity > 0 && stats.countryCount > 0 { Divider().padding(.leading, 68) }
+            if stats.countryCount > 0 { compareRow }
+        }
+        .card()
+        .padding(.horizontal, 20)
+    }
+
+    private var rarityRow: some View {
         let score = appVM.explorerRarity
         let tier: LocalizedStringKey = score >= 67 ? "Off the map"
             : score >= 34 ? "Beyond the crowds" : "Tourist trails"
@@ -199,12 +198,10 @@ struct ProfileView: View {
             }
         }
         .padding(14)
-        .card()
-        .padding(.horizontal, 20)
     }
 
     /// Up here rather than among the settings: a way to share that nobody finds isn't one.
-    private var compareCard: some View {
+    private var compareRow: some View {
         Button { showCompare = true } label: {
             HStack(spacing: 14) {
                 Image(systemName: "qrcode")
@@ -221,34 +218,8 @@ struct ProfileView: View {
             }
             .padding(14)
             .contentShape(Rectangle())
-            .card()
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 20)
-    }
-
-    private var snapshot: some View {
-        let items: [(String, String, String)] = [
-            ("🌍", "\(stats.countryCount)", "Countries"),
-            ("🏙", "\(stats.cityCount)", "Cities"),
-            ("🌎", "\(stats.visitedContinentCount)", "Continents"),
-            ("✈️", "\(stats.trips.count)", "Trips")
-        ]
-        return LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-            ForEach(items, id: \.2) { emoji, value, label in
-                HStack(spacing: 10) {
-                    Text(emoji).font(.system(size: 22))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(value).font(.system(size: 22, weight: .bold, design: .rounded))
-                        Text(LocalizedStringKey(label)).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                }
-                .padding(14)
-                .card()
-            }
-        }
-        .padding(.horizontal, 20)
     }
 
     private var personalityPlaceholder: some View {
@@ -267,12 +238,12 @@ struct ProfileView: View {
     }
 
     private var recapsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Recaps")
-                .font(.headline)
+        let years = appVM.recapYears
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "Recaps")
                 .padding(.horizontal, 20)
             VStack(spacing: 0) {
-                ForEach(availableYears, id: \.self) { year in
+                ForEach(years, id: \.self) { year in
                     Button {
                         guard appVM.hasLifetime else { showPaywall = true; return }
                         pendingYear = year
@@ -285,11 +256,17 @@ struct ProfileView: View {
                                 loading: pendingYear == year, locked: !appVM.hasLifetime)
                     }
                     .buttonStyle(.plain)
-                    if year != availableYears.last { Divider().padding(.leading, 52) }
+                    if year != years.last { Divider().padding(.leading, 52) }
                 }
             }
             .card()
             .padding(.horizontal, 20)
+            if let year = appVM.upcomingRecapYear, let date = YearRecapSeason.notificationDate(for: year) {
+                Text("Your \(String(year)) recap comes out on \(date.formatted(.dateTime.day().month(.wide))).")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 36)
+            }
         }
     }
 

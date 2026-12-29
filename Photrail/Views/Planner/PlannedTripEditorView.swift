@@ -1,7 +1,8 @@
+import PhotosUI
 import SwiftUI
 
 /// Plan a trip, or edit or delete a plan: an optional name and one or more countries, each
-/// with its own dates. Flights are edited from the plan's page. Shown from `MainTabView` via
+/// with its own dates, and a cover photo. Flights are edited from the plan's page. Shown from `MainTabView` via
 /// `AppViewModel.planEditor`.
 struct PlannedTripEditorView: View {
     @Environment(AppViewModel.self) private var appVM
@@ -21,6 +22,12 @@ struct PlannedTripEditorView: View {
     @State private var stays: [DraftStay]
     @State private var pickingCountryFor: String?
     @State private var showDeleteConfirm = false
+    @State private var pickedPhoto: PhotosPickerItem?
+    /// A newly picked cover, ready to save.
+    @State private var newCover: Data?
+    /// The added cover is to be removed on Save.
+    @State private var removesCover = false
+    @State private var photoFailed = false
 
     init(existing: PlannedTrip?, countryCode: String? = nil) {
         self.existing = existing
@@ -33,7 +40,12 @@ struct PlannedTripEditorView: View {
                         endDate: calendar.date(byAdding: .day, value: 6, to: start) ?? start)])
     }
 
-    private var canSave: Bool { !stays.isEmpty && stays.allSatisfy { $0.countryCode != nil } }
+    /// Whether the plan has a picture of the user's own once saved.
+    private var hasAddedCover: Bool {
+        newCover != nil || (!removesCover && existing.map { appVM.hasAddedCover(planID: $0.id) } == true)
+    }
+    /// Not while a picked photo is still loading: it would be lost.
+    private var canSave: Bool { pickedPhoto == nil && !stays.isEmpty && stays.allSatisfy { $0.countryCode != nil } }
 
     var body: some View {
         NavigationStack {
@@ -84,6 +96,8 @@ struct PlannedTripEditorView: View {
                     Text("For a trip through several countries, add each one with its own dates. Flights are added on the trip's page.")
                 }
 
+                coverSection
+
                 if existing != nil {
                     Section {
                         Button(role: .destructive) { showDeleteConfirm = true } label: {
@@ -111,6 +125,10 @@ struct PlannedTripEditorView: View {
                     }
                 }, title: "Destination")
             }
+            .task(id: pickedPhoto) { await loadPickedPhoto() }
+            .alert("That photo couldn't be loaded", isPresented: $photoFailed) {
+                Button("OK", role: .cancel) {}
+            }
             .confirmationDialog("Delete this plan?", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
                 Button("Delete plan", role: .destructive) {
                     if let existing { appVM.removePlannedTrip(id: existing.id) }
@@ -121,6 +139,60 @@ struct PlannedTripEditorView: View {
                 Text("Its reminders are cancelled too.")
             }
         }
+    }
+
+    private var coverSection: some View {
+        Section {
+            PhotosPicker(selection: $pickedPhoto, matching: .images) {
+                HStack(spacing: 12) {
+                    if hasAddedCover {
+                        Label("Change photo", systemImage: "photo")
+                    } else {
+                        Label("Add a photo", systemImage: "photo.badge.plus")
+                    }
+                    Spacer()
+                    if pickedPhoto != nil {
+                        ProgressView()
+                    } else if hasAddedCover {
+                        coverPreview
+                            .frame(width: 44, height: 44)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+            if hasAddedCover {
+                Button(role: .destructive) {
+                    newCover = nil
+                    removesCover = true
+                } label: {
+                    Label("Remove photo", systemImage: "minus.circle")
+                }
+            }
+        } header: {
+            Text("Cover photo")
+        } footer: {
+            Text("Without one, you see a photo from an earlier trip there, if you have any.")
+        }
+    }
+
+    @ViewBuilder
+    private var coverPreview: some View {
+        if let newCover, let image = UIImage(data: newCover) {
+            Image(uiImage: image).resizable().scaledToFill()
+        } else if let existing, let cover = appVM.cover(for: existing) {
+            CoverTile(cover: cover)
+        }
+    }
+
+    private func loadPickedPhoto() async {
+        guard let pickedPhoto else { return }
+        let data = try? await pickedPhoto.loadTransferable(type: Data.self)
+        var jpeg: Data?
+        if let data { jpeg = await PlannedTripCoverStore.prepare(data) }
+        guard !Task.isCancelled else { return }
+        if let jpeg { newCover = jpeg } else { photoFailed = true }
+        self.pickedPhoto = nil
     }
 
     private struct PickerTarget: Identifiable { let id: String }
@@ -144,8 +216,14 @@ struct PlannedTripEditorView: View {
         let plan = PlannedTrip(id: existing?.id ?? UUID().uuidString,
                                name: trimmed.isEmpty ? nil : trimmed,
                                stays: finished,
-                               flights: existing?.flights ?? [])
+                               flights: existing?.flights ?? [],
+                               transport: existing?.transport)
         appVM.savePlannedTrip(plan)
+        if let newCover {
+            appVM.setAddedCover(newCover, planID: plan.id)
+        } else if removesCover {
+            appVM.setAddedCover(nil, planID: plan.id)
+        }
         // A new plan opens on its own page next, where flights are added.
         if existing == nil { appVM.planToShowAfterEditor = plan.id }
         dismiss()

@@ -16,7 +16,7 @@ struct NextTripSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "Where next?", systemImage: "sparkles")
+            SectionHeader(title: "Where next?")
                 .padding(.horizontal, 20)
 
             if locked {

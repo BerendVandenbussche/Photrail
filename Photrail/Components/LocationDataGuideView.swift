@@ -67,6 +67,7 @@ struct LocationDataGuideView: View {
                 }
                 .padding(20)
             }
+            .pageBackground()
             .navigationTitle("Why are my photos missing?")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

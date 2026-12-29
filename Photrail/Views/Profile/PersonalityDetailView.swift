@@ -36,6 +36,7 @@ struct PersonalityDetailView: View {
                 }
                 .padding(.top, 12)
             }
+            .pageBackground()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
         }
@@ -66,8 +67,8 @@ struct PersonalityDetailView: View {
             }
             Spacer()
         }
-        .padding(16)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .padding(AppCard.padding)
+        .card()
         .padding(.horizontal, 20)
     }
 }

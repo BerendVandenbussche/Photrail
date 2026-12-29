@@ -13,7 +13,7 @@ struct ContinentsSection: View {
         VStack(alignment: .leading, spacing: 12) {
             // Header with summary count
             HStack {
-                SectionHeader(title: "Continents", systemImage: "globe")
+                SectionHeader(title: "Continents")
                 Spacer()
                 Text("\(visitedCount) of \(total)")
                     .font(.subheadline.weight(.semibold))

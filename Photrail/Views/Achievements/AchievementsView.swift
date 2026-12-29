@@ -36,6 +36,7 @@ struct AchievementsView: View {
             }
             .padding(20)
         }
+        .pageBackground()
         .navigationTitle("Achievements")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -116,7 +117,7 @@ private struct AchievementTile: View {
         .padding(AppCard.padding)
         .background(
             RoundedRectangle(cornerRadius: AppCard.radius, style: .continuous)
-                .fill(unlocked ? Color.accentColor.opacity(0.12) : Color(.systemGray6))
+                .fill(unlocked ? Color.accentColor.opacity(0.12) : AppCard.fill)
         )
         .overlay(
             RoundedRectangle(cornerRadius: AppCard.radius, style: .continuous)

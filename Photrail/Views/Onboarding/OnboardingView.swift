@@ -332,7 +332,9 @@ private struct OnboardingLifetimeStep: View {
                     }
                     .padding(18)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .card()
+                    // Not `.card()`: this page is white, and so are cards.
+                    .background(Color(.secondarySystemBackground),
+                                in: RoundedRectangle(cornerRadius: AppCard.radius, style: .continuous))
                     .padding(.horizontal, 24)
                 }
                 .padding(.bottom, 12)

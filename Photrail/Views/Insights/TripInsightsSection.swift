@@ -26,7 +26,7 @@ struct TripInsightsSection: View {
                 EmptyView()
             } else {
                 VStack(alignment: .leading, spacing: 12) {
-                    SectionHeader(title: "Trip Insights").padding(.horizontal, 20)
+                    SectionHeader(title: "How active you were").padding(.horizontal, 20)
 
                     if !appVM.hasLifetime {
                         LockedFeaturePrompt(
@@ -91,17 +91,9 @@ struct TripInsightsSection: View {
     @ViewBuilder
     private func content(_ insights: TripInsights) -> some View {
         VStack(spacing: 12) {
-            if let flights = insights.flightsClimbed, let milestone = insights.elevationMilestone {
-                elevationCard(flights: flights, milestone: milestone)
-            }
-            if let kcal = insights.activeEnergyKcal, let food = insights.foodEquivalent {
-                fuelCard(kcal: kcal, food: food)
-            }
-            if let persona = insights.persona {
-                personaCard(persona)
-            }
-            if !insights.excitement.isEmpty {
-                excitementCard(insights.excitement)
+            // Two next to each other, equally high.
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                tiles(insights)
             }
             if !insights.workoutChapters.isEmpty {
                 workoutsCard(insights.workoutChapters)
@@ -150,12 +142,14 @@ struct TripInsightsSection: View {
     /// 12,000 steps a day is a walking holiday; 40 flights is about 120 m of climbing; 1,500 m
     /// of altitude is a mountain. Any one of them means the trip had legs.
     private func wasActive(_ insights: TripInsights) -> Bool {
-        let days = max((Calendar.current.dateComponents([.day], from: trip.startDate,
-                                                        to: trip.endDate).day ?? 0) + 1, 1)
-        if let steps = insights.persona?.steps, Double(steps) / Double(days) >= 12_000 { return true }
+        if let steps = insights.persona?.steps, Double(steps) / Double(tripDays) >= 12_000 { return true }
         if let flights = insights.flightsClimbed, flights >= 40 { return true }
         if let peak = trip.highestAltitude, peak >= 1_500 { return true }
         return false
+    }
+
+    private var tripDays: Int {
+        max((Calendar.current.dateComponents([.day], from: trip.startDate, to: trip.endDate).day ?? 0) + 1, 1)
     }
 
     private func routeTipCard(_ tip: RouteTip) -> some View {
@@ -183,51 +177,25 @@ struct TripInsightsSection: View {
 
     // MARK: - Feature cards
 
-    private func elevationCard(flights: Int, milestone: ElevationMilestone) -> some View {
-        InsightCard(icon: "mountain.2.fill", tint: .green, title: "Vertical Exploration") {
-            Text("\(flights) flights climbed")
-                .font(.subheadline.weight(.bold))
-            Text("\(milestone.emoji) That's \(formatted(milestone.multiple))× the \(milestone.landmarkName)!")
-                .font(.subheadline).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+    /// The numbers, each with a line that puts it in perspective.
+    @ViewBuilder
+    private func tiles(_ insights: TripInsights) -> some View {
+        if let persona = insights.persona {
+            InsightTile(value: persona.steps.formatted(),
+                        label: tripDays > 1 ? Text("steps, \((persona.steps / tripDays).formatted()) a day") : Text("steps"),
+                        detail: Text(verbatim: "\(persona.emoji) ") + Text(LocalizedStringKey(persona.titleKey)))
         }
-    }
-
-    private func fuelCard(kcal: Double, food: FoodEquivalent) -> some View {
-        InsightCard(icon: "flame.fill", tint: .orange, title: "Travel Fuel") {
-            Text("You burned \(Int(kcal)) kcal")
-                .font(.subheadline.weight(.bold))
-            (Text("\(food.emoji) ≈ \(food.count) ") + Text(foodLabel(food.foodKey)))
-                .font(.subheadline).foregroundStyle(.secondary)
+        if let flights = insights.flightsClimbed, let milestone = insights.elevationMilestone {
+            InsightTile(value: flights.formatted(), label: Text("floors climbed"),
+                        detail: Text(verbatim: "\(milestone.emoji) \(formatted(milestone.multiple))× \(milestone.landmarkName)"))
         }
-    }
-
-    private func personaCard(_ persona: TravelPersona) -> some View {
-        InsightCard(icon: "figure.walk.motion", tint: .purple, title: "Travel Persona") {
-            HStack(alignment: .top, spacing: 12) {
-                Text(persona.emoji).font(.system(size: 34))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(LocalizedStringKey(persona.titleKey)).font(.subheadline.weight(.bold))
-                    Text(LocalizedStringKey(persona.blurbKey))
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text("\(persona.steps.formatted()) steps")
-                        .font(.caption2).foregroundStyle(.tertiary)
-                }
-            }
+        if let kcal = insights.activeEnergyKcal, let food = insights.foodEquivalent {
+            InsightTile(value: Int(kcal).formatted(), label: Text("kcal burned"),
+                        detail: Text(verbatim: "\(food.emoji) ≈ \(food.count) ") + Text(foodLabel(food.foodKey)))
         }
-    }
-
-    private func excitementCard(_ samples: [ExcitementSample]) -> some View {
-        let peak = samples.max { $0.bpm < $1.bpm }
-        return InsightCard(icon: "heart.fill", tint: .pink, title: "Excitement Meter") {
-            Text("Heart rate matched to \(samples.count) photos")
-                .font(.subheadline.weight(.bold))
-            if let peak {
-                Text("\(peak.badge.emoji) Peak \(Int(peak.bpm)) bpm — tap a photo to see its vibe")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        if let peak = insights.excitement.max(by: { $0.bpm < $1.bpm }) {
+            InsightTile(value: "\(Int(peak.bpm))", label: Text("highest heart rate"),
+                        detail: Text(verbatim: "\(peak.badge.emoji) ") + Text(LocalizedStringKey(peak.badge.labelKey)))
         }
     }
 
@@ -322,6 +290,33 @@ private struct InsightCard<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(AppCard.padding)
-        .card()
+        .background(Color(.secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: AppCard.radius, style: .continuous))
+    }
+}
+
+/// One number, what it is, and a line that puts it in perspective.
+private struct InsightTile: View {
+    let value: String
+    let label: Text
+    let detail: Text
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value)
+                .font(.system(size: 25, weight: .black, design: .rounded))
+                .lineLimit(1).minimumScaleFactor(0.6)
+            label
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            detail
+                .font(.caption.weight(.semibold))
+                .padding(.top, 4)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(14)
+        .background(Color(.secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: AppCard.radius, style: .continuous))
     }
 }

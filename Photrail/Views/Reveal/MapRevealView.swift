@@ -59,6 +59,8 @@ struct MapRevealView: View {
             }
         }
         .ignoresSafeArea()
+        // The sky is always dark, so use the lighter purple made for that.
+        .environment(\.colorScheme, .dark)
         .contentShape(Rectangle())
         .onTapGesture { if phase == .animating { skipRequested = true } }
         .onAppear { start() }

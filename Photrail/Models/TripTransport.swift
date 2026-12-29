@@ -27,6 +27,11 @@ enum TripTransport: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// What the user picked, plus plane when there are flights, in `allCases` order.
+    static func modes(chosen: [TripTransport], hasFlights: Bool) -> [TripTransport] {
+        allCases.filter { chosen.contains($0) || ($0 == .plane && hasFlights) }
+    }
+
     /// "Car and boat": the names in the app's language, joined, only the first capitalised.
     static func listText(_ modes: [TripTransport], locale: Locale = .current) -> String {
         let names = modes.enumerated().map { index, mode in

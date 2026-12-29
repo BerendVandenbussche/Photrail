@@ -23,6 +23,7 @@ extension PlannedTrip {
 /// Today-tab countdown to the next planned trip. Taps through to the plan.
 struct UpcomingTripCard: View {
     let plan: PlannedTrip
+    @Environment(AppViewModel.self) private var appVM
 
     var body: some View {
         header
@@ -33,8 +34,8 @@ struct UpcomingTripCard: View {
     }
 
     private var header: some View {
-        HStack(spacing: 14) {
-            FlagCluster(flags: plan.countryCodes.map(CountryCatalog.flag(for:)), size: 48)
+        HStack(spacing: 18) {
+            CoverThumb(cover: appVM.cover(for: plan), flags: plan.countryCodes.map(CountryCatalog.flag(for:)))
             VStack(alignment: .leading, spacing: 3) {
                 Text("Next trip")
                     .font(.caption.weight(.bold))
@@ -55,21 +56,25 @@ struct UpcomingTripCard: View {
 /// A plan in the Places trip list.
 struct PlannedTripRow: View {
     let plan: PlannedTrip
+    @Environment(AppViewModel.self) private var appVM
 
     var body: some View {
-        HStack(spacing: 14) {
-            // Dashed ring: planned, not travelled yet.
-            FlagCluster(flags: plan.countryCodes.map(CountryCatalog.flag(for:)), size: 44)
-                .overlay(Circle().strokeBorder(Color.accentColor.opacity(0.6),
-                                               style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+        HStack(spacing: 18) {
+            CoverThumb(cover: appVM.cover(for: plan), flags: plan.countryCodes.map(CountryCatalog.flag(for:)))
             VStack(alignment: .leading, spacing: 2) {
-                Text(plan.displayName).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(plan.dateRangeText).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(plan.displayName).font(.headline).lineLimit(1)
+                Text(plan.dateRangeText).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
             }
-            Spacer()
-            Text(plan.countdownText()).font(.caption.weight(.semibold)).foregroundStyle(.tint)
+            Spacer(minLength: 0)
+            // The countdown on a label: planned, not travelled yet.
+            Text(plan.countdownText())
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(.tint)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Color.accentColor.opacity(0.14), in: Capsule())
+                .fixedSize()
         }
-        .padding(.horizontal, 20).padding(.vertical, 10)
+        .padding(.horizontal, 14).padding(.vertical, 11)
         .contentShape(Rectangle())
     }
 }

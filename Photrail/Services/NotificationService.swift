@@ -136,25 +136,38 @@ enum NotificationService {
         try? await UNUserNotificationCenter.current().add(request)
     }
 
-    /// Schedule the "Year in Travel is ready" nudge for Jan 2 (7pm) — a calm day when
-    /// people are back and reflecting, not lost in New Year's Eve. Delivered soon if
-    /// that moment has already passed.
-    static func scheduleYearRecap(year: Int) async {
-        guard await isAuthorized() else { return }
+    private static let yearRecapPrefix = "year-recap-"
+
+    /// Schedule the "Year in Travel is ready" nudge for the evening the recap comes out (see
+    /// `YearRecapSeason`). Delivered now if that moment has passed. False without permission.
+    static func scheduleYearRecap(year: Int) async -> Bool {
+        guard await isAuthorized(), let target = YearRecapSeason.notificationDate(for: year) else { return false }
         let content = UNMutableNotificationContent()
         content.title = String(localized: "✈️ Your \(year) Year in Travel is ready")
-        content.body = String(localized: "See everywhere you went this year — and share your recap.")
+        content.body = String(localized: "See everywhere you went, and share your recap.")
         content.sound = .default
         content.userInfo = NotificationRoute.yearRecap.userInfo
 
-        var comps = DateComponents()
-        comps.year = year + 1; comps.month = 1; comps.day = 2; comps.hour = 19; comps.minute = 0
-        let target = Calendar.current.date(from: comps) ?? Date()
+        let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: target)
         let trigger: UNNotificationTrigger? = target > Date()
-            ? UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+            ? UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
             : nil
-        let request = UNNotificationRequest(identifier: "year-recap-\(year)", content: content, trigger: trigger)
-        try? await UNUserNotificationCenter.current().add(request)
+        let request = UNNotificationRequest(identifier: yearRecapPrefix + String(year), content: content, trigger: trigger)
+        do {
+            try await UNUserNotificationCenter.current().add(request)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Removes recap notifications that haven't gone out yet, and returns their years.
+    static func cancelYearRecaps() async -> [String] {
+        let center = UNUserNotificationCenter.current()
+        let ids = await center.pendingNotificationRequests().map(\.identifier)
+            .filter { $0.hasPrefix(yearRecapPrefix) }
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+        return ids.map { String($0.dropFirst(yearRecapPrefix.count)) }
     }
 
     // MARK: - Planned trips

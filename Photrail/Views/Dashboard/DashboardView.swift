@@ -56,7 +56,7 @@ struct DashboardView: View {
                                     .font(.subheadline.weight(.semibold))
                                     .frame(maxWidth: .infinity).padding(.vertical, 12)
                                     .background(Color.accentColor.opacity(0.12),
-                                                in: RoundedRectangle(cornerRadius: 14))
+                                                in: RoundedRectangle(cornerRadius: AppCard.radius, style: .continuous))
                                     .foregroundStyle(.tint)
                             }
                             .padding(.horizontal, 20)
@@ -126,23 +126,23 @@ struct DashboardView: View {
                         }
 
                         // Compact lifetime snapshot → taps into Places
-                        statStrip
+                        LifetimeStatStrip()
 
-                        // Year in Travel recap entry (Lifetime)
-                        Button {
-                            guard appVM.hasLifetime else { showPaywall = true; return }
-                            buildingRecap = true
-                            Task {
-                                yearRecap = await appVM.makeYearRecap()
-                                buildingRecap = false
+                        // Year in Travel (Lifetime), only around year-end
+                        if let year = appVM.seasonalRecapYear {
+                            Button {
+                                guard appVM.hasLifetime else { showPaywall = true; return }
+                                buildingRecap = true
+                                Task {
+                                    yearRecap = await appVM.makeYearRecap(year: year)
+                                    buildingRecap = false
+                                }
+                            } label: {
+                                RecapEntryCard(year: year, loading: buildingRecap, locked: !appVM.hasLifetime)
                             }
-                        } label: {
-                            RecapEntryCard(year: Calendar.current.component(.year, from: Date()),
-                                           loading: buildingRecap,
-                                           locked: !appVM.hasLifetime)
+                            .buttonStyle(.pressable)
+                            .padding(.horizontal, 20)
                         }
-                        .buttonStyle(.pressable)
-                        .padding(.horizontal, 20)
 
                         wondersCard
 
@@ -173,6 +173,7 @@ struct DashboardView: View {
                 .animation(.spring(response: 0.4), value: scanProgress == .idle)
                 .animation(.easeOut(duration: 0.3), value: appVM.hasLoadedStats)
             }
+            .pageBackground()
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -228,18 +229,16 @@ struct DashboardView: View {
         // Only surface the card once at least one wonder has been seen.
         if seen > 0 {
             VStack(alignment: .leading, spacing: 10) {
-                Button { openWonders() } label: {
-                    HStack {
-                        SectionHeader(title: "World Wonders", systemImage: "building.columns")
-                        Spacer()
-                        if appVM.hasLifetime {
-                            Text("See all").font(.subheadline.weight(.semibold)).foregroundStyle(.tint)
-                        } else {
+                Group {
+                    if appVM.hasLifetime {
+                        SectionHeader(title: "World Wonders", action: openWonders)
+                    } else {
+                        HStack {
+                            SectionHeader(title: "World Wonders")
                             Image(systemName: "lock.fill").font(.caption).foregroundStyle(.tint)
                         }
                     }
                 }
-                .buttonStyle(.plain)
                 .padding(.horizontal, 20)
 
                 Button { openWonders() } label: {
@@ -253,35 +252,6 @@ struct DashboardView: View {
     }
 
     // MARK: - Feed sections
-
-    /// Compact lifetime snapshot; each figure taps into the Places list it counts.
-    /// Cities have no list of their own, so they open Countries — the level above them.
-    private var statStrip: some View {
-        HStack(spacing: 0) {
-            statItem(stats.countryCount, "Countries", key: "countries", segment: .countries)
-            statItem(stats.cityCount, "Cities", key: "cities", segment: .countries)
-            statItem(stats.visitedContinentCount, "Continents", key: "continents", segment: .continents)
-            statItem(stats.trips.count, "Trips", key: "trips", segment: .trips)
-        }
-        .padding(.vertical, 14)
-        .card()
-        .padding(.horizontal, 20)
-    }
-
-    private func statItem(_ value: Int, _ label: LocalizedStringKey, key: String,
-                          segment: PlacesSegment) -> some View {
-        Button { appVM.openPlaces(segment) } label: {
-            VStack(spacing: 3) {
-                // Rolls up from zero the first time the Dashboard shows it.
-                CountUpText(value: value, key: "dashboard.\(key)")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
-                Text(label).font(.caption2).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
 
     /// "Where next?" — the only forward-looking thing on the page. Absent rather than empty
     /// when there isn't enough travel behind it to reason from; see `refreshTripSuggestion()`.
@@ -317,14 +287,14 @@ struct DashboardView: View {
         let climbed = appVM.mostClimbedTrip
         if top != nil || furthest != nil || active != nil || climbed != nil || appVM.homeName == nil {
             VStack(alignment: .leading, spacing: 10) {
-                SectionHeader(title: "Highlights", systemImage: "sparkles")
+                SectionHeader(title: "Highlights")
                     .padding(.horizontal, 20)
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 12) {
                         if let top {
                             Button { selectedCountry = top } label: {
-                                HighlightCard(emoji: top.flag,
+                                HighlightCard(emoji: top.flag, photo: countryCover(top),
                                               label: "Most photographed",
                                               title: top.localizedName,
                                               subtitle: "\(top.photoCount) photos · \(top.cityCount) cities")
@@ -334,7 +304,7 @@ struct DashboardView: View {
 
                         if let furthest {
                             Button { selectedCountry = stats.countries.first { $0.id == furthest.trip.countryCode } } label: {
-                                HighlightCard(emoji: "✈️",
+                                HighlightCard(emoji: "✈️", photo: furthest.trip.cover,
                                               label: "Furthest from home",
                                               title: furthest.trip.cities.first.map { "\($0), \(furthest.trip.localizedCountry)" } ?? furthest.trip.localizedCountry,
                                               subtitle: "\(Int(furthest.distanceKm).formatted()) km away")
@@ -355,7 +325,7 @@ struct DashboardView: View {
                         // step data — no prompt card, no empty slot.
                         if let active {
                             NavigationLink { TripDetailView(trip: active.trip) } label: {
-                                HighlightCard(emoji: "👟",
+                                HighlightCard(emoji: "👟", photo: active.trip.cover,
                                               label: "Most active",
                                               title: active.trip.displayName,
                                               subtitle: "\(active.summary)")
@@ -365,7 +335,7 @@ struct DashboardView: View {
 
                         if let climbed {
                             NavigationLink { TripDetailView(trip: climbed.trip) } label: {
-                                HighlightCard(emoji: "🧗",
+                                HighlightCard(emoji: "🧗", photo: climbed.trip.cover,
                                               label: "Most climbed",
                                               title: climbed.trip.displayName,
                                               subtitle: "\(climbed.floors.formatted()) floors")
@@ -384,6 +354,11 @@ struct DashboardView: View {
         }
     }
 
+    private func countryCover(_ country: CountryStat) -> TripCover? {
+        CountryCoverStore.knownID(for: country, trips: stats.trips.filter { $0.countryCodes.contains(country.id) })
+            .map(TripCover.asset)
+    }
+
     private var recentTrips: [Trip] {
         stats.trips
             .sorted { $0.startDate > $1.startDate }
@@ -395,56 +370,28 @@ struct DashboardView: View {
     private var recentTripsSection: some View {
         if !recentTrips.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Button { appVM.openPlaces(.trips) } label: {
-                    HStack {
-                        SectionHeader(title: "Recent Trips", systemImage: "suitcase.fill")
-                        Spacer()
-                        Text("See all").font(.subheadline.weight(.semibold)).foregroundStyle(.tint)
-                        Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                            .padding(.trailing, 20)
-                    }
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 20)
-
-                ForEach(recentTrips) { trip in
-                    NavigationLink {
-                        TripDetailView(trip: trip).zoomTransition(sourceID: trip.id, in: tripZoom)
-                    } label: {
-                        RecentTripRow(trip: trip).zoomSource(id: trip.id, in: tripZoom)
-                    }
-                    .buttonStyle(.pressable)
+                SectionHeader(title: "Recent Trips", action: { appVM.openPlaces(.trips) })
                     .padding(.horizontal, 20)
+
+                VStack(spacing: 0) {
+                    ForEach(recentTrips) { trip in
+                        NavigationLink {
+                            TripDetailView(trip: trip).zoomTransition(sourceID: trip.id, in: tripZoom)
+                        } label: {
+                            TripListRow(trip: trip).zoomSource(id: trip.id, in: tripZoom)
+                        }
+                        .buttonStyle(.pressable)
+                        if trip.id != recentTrips.last?.id { TripListRow.divider }
+                    }
                 }
+                .card()
+                .padding(.horizontal, 20)
             }
         }
     }
 }
 
 // MARK: - Supporting views
-
-private struct RecentTripRow: View {
-    let trip: Trip
-    @Environment(AppViewModel.self) private var appVM
-
-    var body: some View {
-        let vibe = appVM.vibe(for: trip)
-        HStack(spacing: 14) {
-            FlagCluster(flags: trip.countries.map(\.flag), size: 40)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(trip.displayName).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text("\(vibe.emoji) \(vibe.title) · \(trip.dateRangeText)")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer()
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-        }
-        .padding(14)
-        .card()
-        .contentShape(Rectangle())
-    }
-}
 
 private struct RecapEntryCard: View {
     let year: Int
@@ -549,45 +496,21 @@ private struct WondersBucketCard: View {
     }
 }
 
-/// A compact highlight tile: emoji, an uppercase label, a bold value and a subtitle.
-/// Two of these sit side-by-side in the Highlights grid.
+/// A highlight: its label, name and a line about it on a photo. Without a photo it's a plain
+/// card with an emoji. Two of these fit side by side.
 private struct HighlightCard: View {
     let emoji: String
+    var photo: TripCover?
     let label: LocalizedStringKey
     let title: String
     let subtitle: LocalizedStringKey
     var highlighted: Bool = false
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(emoji)
-                .font(.system(size: 34))
+    private static let height: CGFloat = 196
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(label)
-                    .font(.caption2.weight(.semibold))
-                    .textCase(.uppercase)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2, reservesSpace: true)
-                Text(title)
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
-        .padding(AppCard.padding)
-        .card()
-        .overlay {
-            if highlighted {
-                RoundedRectangle(cornerRadius: AppCard.radius, style: .continuous)
-                    .strokeBorder(Color.accentColor.opacity(0.25), lineWidth: 1)
-            }
+    var body: some View {
+        Group {
+            if let photo { onPhoto(photo) } else { plain }
         }
         // Exactly the width these tiles had as a fixed 2-up row, measured against the
         // enclosing scroll view. Sized here, after the padding and background, so the whole
@@ -595,6 +518,68 @@ private struct HighlightCard: View {
         .containerRelativeFrame(.horizontal, count: 2, spacing: 12)
         .contentShape(Rectangle())
         .carouselItem()
+    }
+
+    private func onPhoto(_ photo: TripCover) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.footnote.weight(.semibold))
+                .lineLimit(2)
+            Text(title)
+                .font(.system(.title3, design: .rounded).weight(.heavy))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(subtitle)
+                .font(.footnote)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .foregroundStyle(.white)
+        .shadow(color: .black.opacity(0.4), radius: 4, y: 1)
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .bottomLeading)
+        .background {
+            CoverTile(cover: photo)
+                .overlay {
+                    LinearGradient(stops: [.init(color: .clear, location: 0.25),
+                                           .init(color: .black.opacity(0.62), location: 0.62),
+                                           .init(color: .black.opacity(0.85), location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: AppCard.radius, style: .continuous))
+    }
+
+    private var plain: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(emoji)
+                .font(.system(size: 34))
+            Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                Text(title)
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(subtitle)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .topLeading)
+        .card()
+        .overlay {
+            if highlighted {
+                RoundedRectangle(cornerRadius: AppCard.radius, style: .continuous)
+                    .strokeBorder(Color.accentColor.opacity(0.25), lineWidth: 1)
+            }
+        }
     }
 }
 
@@ -681,10 +666,10 @@ private struct DashboardPlaceholder: View {
     }
 
     private func block(height: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: 16)
-            .fill(Color(.secondarySystemBackground))
+        RoundedRectangle(cornerRadius: AppCard.radius)
+            .fill(AppCard.fill)
             .frame(height: height)
             .shimmering()
-            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .clipShape(RoundedRectangle(cornerRadius: AppCard.radius))
     }
 }

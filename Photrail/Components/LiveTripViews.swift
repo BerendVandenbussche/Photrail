@@ -29,11 +29,19 @@ struct LiveDot: View {
 
 /// "● LIVE" pill for the header of a trip the user is on right now.
 struct LiveTripPill: View {
+    /// Adds which day of the trip it is.
+    var day: Int?
+
     var body: some View {
         HStack(spacing: 6) {
             LiveDot(color: .white, size: 7)
             Text("Live").font(.system(size: 11, weight: .heavy)).tracking(1.2)
                 .textCase(.uppercase)
+            if let day {
+                Text(verbatim: "·").font(.system(size: 11, weight: .heavy))
+                Text("Day \(day)").font(.system(size: 11, weight: .heavy)).tracking(1.2)
+                    .textCase(.uppercase)
+            }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 10).padding(.vertical, 5)
@@ -47,6 +55,7 @@ struct LiveTripPill: View {
 /// the plan, while it has no photos yet).
 struct CurrentTripCard: View {
     let live: AppViewModel.LiveTrip
+    @Environment(AppViewModel.self) private var appVM
 
     private var title: String {
         live.plan?.displayName ?? live.trip?.displayName ?? ""
@@ -91,8 +100,8 @@ struct CurrentTripCard: View {
     }
 
     var body: some View {
-        HStack(spacing: 14) {
-            FlagCluster(flags: flags, size: 44)
+        HStack(spacing: 18) {
+            CoverThumb(cover: live.trip?.cover ?? live.plan.flatMap { appVM.cover(for: $0) }, flags: flags)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     LiveDot(size: 7)

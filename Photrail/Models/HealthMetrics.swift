@@ -97,13 +97,4 @@ struct TravelPersona: Codable, Sendable {
         default:         return "The Balanced Traveler"
         }
     }
-
-    var blurbKey: String {
-        switch archetypeKey {
-        case "flaneur":  return "You stop constantly — every corner is a photo."
-        case "mission":  return "You cover serious ground between shots."
-        case "explorer": return "Lots of steps and lots of photos — always on the move."
-        default:         return "A steady balance of walking and snapping."
-        }
-    }
 }

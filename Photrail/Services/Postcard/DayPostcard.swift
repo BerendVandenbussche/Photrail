@@ -13,6 +13,16 @@ struct DayPostcard: Equatable, Sendable {
         }
     }
 
+    /// A wonder or landmark photographed that day.
+    struct SeenWonder: Equatable, Sendable {
+        let id: String
+        /// English, like every share card.
+        let name: String
+        let emoji: String
+        /// That day's photos of it, oldest first.
+        let photoIDs: [String]
+    }
+
     /// Start of the calendar day, in `timeZone`.
     let day: Date
     /// The trip's local time zone: days are split, and the postmark dated, in it.
@@ -33,6 +43,8 @@ struct DayPostcard: Equatable, Sendable {
     let route: [Point]
     /// The length of `route`, straight lines between the points.
     let distanceKm: Double
+    /// The wonders seen that day: World Wonders first, then the most photographed.
+    var wonders: [SeenWonder] = []
 
     var photoCount: Int { photoIDs.count }
     var timeZone: TimeZone { TimeZone(identifier: timeZoneIdentifier) ?? .current }
@@ -108,6 +120,18 @@ enum DayPostcardBuilder {
             route.append(point)
         }
 
+        // By the same rule as the wonders list, but from this day's photos only.
+        let stats = WonderDetector().detect(photos: dayPhotos).filter(\.seen).sorted {
+            let first = $0.wonder.category == .sevenWonders, second = $1.wonder.category == .sevenWonders
+            if first != second { return first }
+            return $0.photoCount > $1.photoCount
+        }
+        let wonders = stats.map { stat in
+            let ids = Set(stat.photoIDs)
+            return DayPostcard.SeenWonder(id: stat.id, name: stat.wonder.name, emoji: stat.wonder.emoji,
+                                          photoIDs: dayPhotos.map(\.id).filter { ids.contains($0) })
+        }
+
         return DayPostcard(day: start,
                            timeZoneIdentifier: calendar.timeZone.identifier,
                            dayNumber: dayNumber,
@@ -117,7 +141,8 @@ enum DayPostcardBuilder {
                            cities: cities,
                            photoIDs: dayPhotos.map(\.id),
                            route: route,
-                           distanceKm: distance / 1000)
+                           distanceKm: distance / 1000,
+                           wonders: wonders)
     }
 
     /// A calendar date as a day count (the same date gives the same number in any zone).

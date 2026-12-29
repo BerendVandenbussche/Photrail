@@ -60,6 +60,7 @@ struct CalendarView: View {
             }
             .padding(20)
         }
+        .pageBackground()
         .navigationTitle("Calendar")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -171,7 +172,7 @@ struct CalendarView: View {
                     Text("\(item.flag) \(L.days(item.days))")
                         .font(.caption.weight(.medium))
                         .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(.regularMaterial, in: Capsule())
+                        .background(Color(.tertiarySystemFill), in: Capsule())
                 }
             }
             Text(s.monthsTravelled >= 12
@@ -259,7 +260,7 @@ struct CalendarView: View {
                     Text("\(item.flag) \(L.days(item.days))")
                         .font(.caption.weight(.medium))
                         .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(.regularMaterial, in: Capsule())
+                        .background(Color(.tertiarySystemFill), in: Capsule())
                 }
             }
 

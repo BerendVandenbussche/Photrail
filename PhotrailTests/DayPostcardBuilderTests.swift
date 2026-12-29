@@ -72,6 +72,27 @@ final class DayPostcardBuilderTests: XCTestCase {
         XCTAssertEqual(postcard?.distanceKm ?? 0, 7.8, accuracy: 1.0)
     }
 
+    /// Rome and Pisa in one day: the World Wonder leads, even with fewer photos.
+    func testWondersOfTheDayWithWorldWondersFirst() {
+        let photos = [
+            photo("pisa1", day: 12, hour: 9, lat: 43.7230, lon: 10.3966, city: "Pisa", country: "IT"),
+            photo("pisa2", day: 12, hour: 10, lat: 43.7231, lon: 10.3967, city: "Pisa", country: "IT"),
+            photo("lunch", day: 12, hour: 13, lat: 42.7600, lon: 11.1100, city: "Grosseto", country: "IT"),
+            photo("rome", day: 12, hour: 18, lat: 41.8902, lon: 12.4922, city: "Rome", country: "IT"),
+            photo("next", day: 13, hour: 9, lat: 41.8902, lon: 12.4922, city: "Rome", country: "IT"),
+        ]
+        let postcard = DayPostcardBuilder.make(day: date(12, 9), tripStart: date(12, 9), plan: nil,
+                                               photos: photos, calendar: calendar)
+        XCTAssertEqual(postcard?.wonders.map(\.id), ["colosseum", "leaning-tower"])
+        XCTAssertEqual(postcard?.wonders.map(\.photoIDs), [["rome"], ["pisa1", "pisa2"]])
+    }
+
+    func testDayWithoutWonders() {
+        let postcard = DayPostcardBuilder.make(day: date(12, 9), tripStart: date(10, 12), plan: nil,
+                                               photos: lisbonTrip, calendar: calendar)
+        XCTAssertEqual(postcard?.wonders, [])
+    }
+
     func testDayWithoutPhotosIsNil() {
         XCTAssertNil(DayPostcardBuilder.make(day: date(11, 9), tripStart: date(10, 12), plan: nil,
                                              photos: lisbonTrip, calendar: calendar))

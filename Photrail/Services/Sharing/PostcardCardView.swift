@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A story-size (9:16) postcard of one travel day: the day's best photos, a stamp with the flag,
+/// A story-size (9:16) postcard of one travel day: the day's wonder and best photos, a stamp with the flag,
 /// a postmark with the place and date, "Day 3", and the day's route on a small map.
 /// Render-ready, like the other share cards, and English like all of them.
 struct PostcardCardView: View {
@@ -56,7 +56,7 @@ struct PostcardCardView: View {
 
     // MARK: - Photos
 
-    /// The best photo large; the next two as small prints tucked over its bottom edge.
+    /// The first photo (a wonder, if one was seen) large; the next two as small prints tucked over its bottom edge.
     @ViewBuilder
     private var photos: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -174,6 +174,11 @@ struct PostcardCardView: View {
                 Text(verbatim: "\(postcard.flag) \(placeLine)")
                     .font(.system(size: 15, weight: .semibold, design: .serif))
                     .lineLimit(2)
+                if let wonder = postcard.wonders.first {
+                    Text(verbatim: "\(wonder.emoji) \(wonder.name)")
+                        .font(.system(size: 13, weight: .semibold, design: .serif))
+                        .lineLimit(2)
+                }
                 Text(verbatim: statsLine)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Self.ink.opacity(0.6))

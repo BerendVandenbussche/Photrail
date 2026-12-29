@@ -26,6 +26,10 @@ struct MainTabView: View {
                 .tag(AppViewModel.AppTab.me)
         }
         .sheet(item: $appVM.presentedRecap) { recap in RecapView(recap: recap) }
+        // Whoever buys Lifetime here came for the recap, so it opens next.
+        .sheet(isPresented: $appVM.presentedRecapPaywall, onDismiss: {
+            if appVM.hasLifetime { Task { await appVM.openLatestRecap() } }
+        }) { LifetimePaywallView() }
         .sheet(item: $appVM.presentedWhatsNew) { announcement in
             WhatsNewView(announcement: announcement)
         }
@@ -102,7 +106,7 @@ struct MainTabView: View {
         }
         if router.openYearRecap {
             router.openYearRecap = false
-            Task { appVM.presentedRecap = await appVM.makeYearRecap() }
+            Task { await appVM.openLatestRecap() }
         }
         if let id = router.pendingPlannedTripID {
             router.pendingPlannedTripID = nil

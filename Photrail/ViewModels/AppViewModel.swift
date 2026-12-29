@@ -249,7 +249,45 @@ final class AppViewModel {
 
     func removePlannedTrip(id: String) {
         plannedTrips.removeAll { $0.id == id }
+        PlannedTripCoverStore.remove(for: id)
         Task { await NotificationService.cancelPlannedTrip(id: id) }
+    }
+
+    /// Bumped when a plan's added picture changes, so views showing it refresh
+    /// (`PlannedTripCoverStore` itself isn't observable).
+    private var planCoverRevision = 0
+
+    /// The picture the user added to the plan, else the cover of the first country on its route
+    /// they have photos of. Nil for a trip to somewhere new.
+    func cover(for plan: PlannedTrip) -> TripCover? {
+        let revision = planCoverRevision
+        if PlannedTripCoverStore.hasCover(for: plan.id) { return .added(planID: plan.id, revision: revision) }
+        guard let country = CountryCoverStore.borrowed(for: plan, from: stats.countries) else { return nil }
+        let trips = stats.trips.filter { $0.countryCodes.contains(country.id) }
+        return CountryCoverStore.knownID(for: country, trips: trips).map(TripCover.asset)
+    }
+
+    /// Whether the plan has a picture the user added.
+    func hasAddedCover(planID: String) -> Bool {
+        _ = planCoverRevision
+        return PlannedTripCoverStore.hasCover(for: planID)
+    }
+
+    /// Sets the plan's picture (made by `PlannedTripCoverStore.prepare`), or removes it when nil.
+    /// Returns whether that worked.
+    @discardableResult
+    func setAddedCover(_ jpeg: Data?, planID: String) -> Bool {
+        defer { planCoverRevision &+= 1 }
+        guard let jpeg else {
+            PlannedTripCoverStore.remove(for: planID)
+            return true
+        }
+        do {
+            try PlannedTripCoverStore.save(jpeg, for: planID)
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// Re-issue every plan's reminders: on launch (so they survive an app update) and when
@@ -278,12 +316,19 @@ final class AppViewModel {
                 renamed = true
             }
             guard plan.isOver(now: now) else { continue }
-            // The plan is about to go; its flights stay with the photo trip.
+            // The plan is about to go; its transport and flights stay with the photo trip.
+            if let match, let transport = plan.transport {
+                TripTransportStore.setTransport(Set(transport), for: match.id)
+                transportRevision &+= 1
+            }
             if let match, !plan.flights.isEmpty { TripFlightStore.setFlights(plan.flights, for: match.id) }
             let staleSince = calendar.date(byAdding: .day, value: 3, to: plan.endDate) ?? plan.endDate
             if match != nil || calendar.startOfDay(for: now) > staleSince { retired.insert(plan.id) }
         }
-        if !retired.isEmpty { plannedTrips.removeAll { retired.contains($0.id) } }
+        if !retired.isEmpty {
+            plannedTrips.removeAll { retired.contains($0.id) }
+            retired.forEach(PlannedTripCoverStore.remove(for:))
+        }
         if renamed { await refreshStatsWithManual() }
     }
 
@@ -348,22 +393,34 @@ final class AppViewModel {
     /// Bumped when a trip's transport changes, so views reading `transport(for:)` refresh.
     private var transportRevision = 0
 
-    /// What the user picked for the trip, without what the flights imply.
+    /// What the user picked for the trip, without what the flights imply: from its plan while
+    /// that still exists, like `flights(for:)`, else what was saved with the trip.
     func chosenTransport(for trip: Trip) -> [TripTransport] {
         _ = transportRevision
+        if let chosen = plan(for: trip)?.transport { return chosen }
         return TripTransportStore.transport(for: trip.id)
     }
 
     /// How the trip was travelled: what the user picked, plus plane when it has flights.
     func transport(for trip: Trip) -> [TripTransport] {
-        var modes = chosenTransport(for: trip)
-        if !flights(for: trip).isEmpty, !modes.contains(.plane) { modes.append(.plane) }
-        return TripTransport.allCases.filter(modes.contains)
+        TripTransport.modes(chosen: chosenTransport(for: trip), hasFlights: !flights(for: trip).isEmpty)
     }
 
+    /// Save how a trip was travelled: onto its plan while that exists, else with the trip.
     func setTransport(_ modes: Set<TripTransport>, for trip: Trip) {
-        TripTransportStore.setTransport(modes, for: trip.id)
-        transportRevision &+= 1
+        if let plan = plan(for: trip) {
+            setTransport(modes, forPlan: plan.id)
+        } else {
+            TripTransportStore.setTransport(modes, for: trip.id)
+            transportRevision &+= 1
+        }
+    }
+
+    /// Save how a planned trip will be travelled. Its reminders don't depend on this, so they
+    /// aren't scheduled again.
+    func setTransport(_ modes: Set<TripTransport>, forPlan id: String) {
+        guard let index = plannedTrips.firstIndex(where: { $0.id == id }) else { return }
+        plannedTrips[index].transport = TripTransport.allCases.filter(modes.contains)
     }
 
     /// Whether to offer flights found in the photos: not once the user said the trip went
@@ -453,8 +510,10 @@ final class AppViewModel {
     /// Guards against rebuilding coverage for a set of countries that hasn't changed.
     private var coverageSignature: String = ""
 
-    /// A recap presented from an App Intent (Siri / Shortcuts). Drives a root sheet.
+    /// A recap opened from a notification or an App Intent (Siri / Shortcuts). Drives a root sheet.
     var presentedRecap: RecapModel?
+    /// The Lifetime sheet, for someone who opened the recap that way without having Lifetime.
+    var presentedRecapPaywall = false
 
     /// A trip opened from Spotlight / Siri. Drives a root sheet, like `presentedRecap`.
     var presentedTrip: Trip?
@@ -495,7 +554,7 @@ final class AppViewModel {
               !stats.trips.isEmpty,
               presentedTrip == nil, presentedPlan == nil, planEditor == nil,
               presentedRecap == nil, !presentedAchievements, presentedComparison == nil,
-              presentedPostcard == nil
+              presentedPostcard == nil, !presentedRecapPaywall
         else { return }
         presentedWhatsNew = announcement
     }
@@ -544,12 +603,6 @@ final class AppViewModel {
     /// Persisted, fully reversible. Per-photo (not per-country) so a place resurfaces on
     /// its own once the user takes their own photos there. See `ExcludedPhotosStore`.
     private(set) var excludedPhotoIDs: Set<String> = []
-
-    /// Bumped whenever a trip's insights are (re)computed and cached. Views that derive a
-    /// trip's display "vibe" from cached insights read this so SwiftUI re-renders them when
-    /// the UserDefaults-backed `TripInsightsStore` changes — e.g. a list row updates from
-    /// "Mountains" to "Ski trip" after the detail view computes Health data.
-    private(set) var insightsRevision = 0
 
     /// In-app purchase entitlement manager for "Photrail Lifetime".
     let storeService = StoreService()
@@ -612,7 +665,11 @@ final class AppViewModel {
     var travelNudgesEnabled: Bool = true {
         didSet {
             UserDefaults.standard.set(travelNudgesEnabled, forKey: "travelNudgesEnabled")
-            if travelNudgesEnabled { Task { await NotificationService.requestAuthorization() } }
+            if travelNudgesEnabled {
+                Task { await NotificationService.requestAuthorization() }
+            } else {
+                Task { await cancelPlannedYearRecap() }
+            }
             // Planned-trip reminders follow the same switch.
             Task { await reschedulePlannedTripReminders() }
         }
@@ -635,16 +692,29 @@ final class AppViewModel {
         presentAfterClosingSheets { $0.presentedPostcard = request }
     }
 
+    /// Open the latest recap from a notification or Siri. Part of Lifetime, like the cards on
+    /// Today and in the Me tab, so without it the Lifetime sheet opens instead.
+    func openLatestRecap() async {
+        // Right after a reinstall the purchase isn't remembered yet, so ask StoreKit first.
+        if !hasLifetime { await storeService.refreshEntitlements() }
+        guard hasLifetime else {
+            presentAfterClosingSheets { $0.presentedRecapPaywall = true }
+            return
+        }
+        let recap = await makeYearRecap(year: latestRecapYear)
+        presentAfterClosingSheets { $0.presentedRecap = recap }
+    }
+
     /// Runs `present` straight away, or — when a root sheet is up — closes it first and runs
     /// `present` once it's gone: one view can't swap sheets within a single update.
     private func presentAfterClosingSheets(_ present: @escaping (AppViewModel) -> Void) {
         let sheetOpen = presentedTrip != nil || presentedPlan != nil || planEditor != nil
             || presentedRecap != nil || presentedAchievements || presentedWhatsNew != nil
-            || presentedComparison != nil || presentedPostcard != nil
+            || presentedComparison != nil || presentedPostcard != nil || presentedRecapPaywall
         guard sheetOpen else { present(self); return }
         presentedTrip = nil; presentedPlan = nil; planEditor = nil
         presentedRecap = nil; presentedAchievements = false; presentedWhatsNew = nil
-        presentedComparison = nil; presentedPostcard = nil
+        presentedComparison = nil; presentedPostcard = nil; presentedRecapPaywall = false
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(600))
             if let self { present(self) }
@@ -1151,8 +1221,8 @@ final class AppViewModel {
         return nil
     }
 
-    /// Rebuild each country's coverage share: the visited regions clipped to its borders,
-    /// as a fraction of its land area.
+    /// Rebuild each country's coverage share: the areas with visited places, as a fraction of
+    /// its land area.
     ///
     /// This is the same pipeline the country page draws — deliberately, because the two used
     /// to disagree. The grid used to divide bounding boxes, which reads as "the spread of your
@@ -1177,17 +1247,12 @@ final class AppViewModel {
                                          uniquingKeysWith: +)
         Task { [weak self] in
             guard let self else { return }
-            let rings = await borderRings(for: Array(placesByCountry.keys))
+            let areas = await regionAreas(for: Array(placesByCountry.keys))
             let shares = await Task.detached(priority: .utility) {
                 var result: [String: Double] = [:]
                 for (code, places) in placesByCountry {
-                    guard let countryRings = rings[code] else { continue }
-                    let regions = VisitedRegionBuilder.regions(from: places,
-                                                               borderRings: [code: countryRings])
-                    if let share = VisitedRegionBuilder.coverageShare(of: regions,
-                                                                      countryRings: countryRings) {
-                        result[code] = share
-                    }
+                    result[code] = VisitedRegionBuilder.coverage(of: code, coordinates: places.map(\.coordinate),
+                                                                 areas: areas[code] ?? [])?.share
                 }
                 return result
             }.value
@@ -1195,8 +1260,54 @@ final class AppViewModel {
         }
     }
 
-    /// Outer border rings per country, for clipping the map's "visited areas" overlay to
-    /// real coastlines and frontiers. Only the requested codes are loaded.
+    /// The regions (or parts of them) of each country, for the "visited areas" overlay and the
+    /// coverage share. Only the requested codes are read.
+    func regionAreas(for codes: [String]) async -> [String: [OfflineRegions.Area]] {
+        await offlineRegions.areas(for: codes)
+    }
+
+    /// What the country page tells: where in the country you were and what you did there.
+    func countryStory(for country: CountryStat, trips: [Trip]) async -> CountryStory {
+        let ids = Set(country.photoIDs)
+        let photos = ((try? await store.allPhotos()) ?? []).filter { ids.contains($0.id) }
+        let areas = await offlineRegions.areas(for: [country.id])[country.id] ?? []
+        let names = await offlineRegions.names(for: country.id)
+        return await Task.detached(priority: .userInitiated) {
+            CountryStoryBuilder.make(country: country, trips: trips, photos: photos,
+                                     areas: areas, regionNames: names)
+        }.value
+    }
+
+    /// A trip's photos per place or per day, for its page.
+    func tripStory(for trip: Trip) async -> TripStory {
+        let photos = trip.photoIDs.isEmpty ? [] : (try? await store.allPhotos()) ?? []
+        let live = isLive(trip)
+        return await Task.detached(priority: .userInitiated) {
+            TripStoryBuilder.make(trip: trip, photos: photos, isLive: live)
+        }.value
+    }
+
+    /// Where on a continent you were, for its page.
+    func continentStory(for stat: ContinentStat, trips: [Trip]) async -> ContinentStory {
+        let photos = stat.photoCount > 0 ? (try? await store.allPhotos()) ?? [] : []
+        let outlines = await offlineGeocoder.outlines()
+        let home = homeCountryCode
+        return await Task.detached(priority: .userInitiated) {
+            ContinentStoryBuilder.make(continent: stat.continent, countries: stat.countries, trips: trips,
+                                       photos: photos, outlines: outlines, homeCode: home)
+        }.value
+    }
+
+    /// Each time you were at a wonder, for its page.
+    func wonderStory(for stat: WonderStat) async -> WonderStory {
+        let photos = stat.photoIDs.isEmpty ? [] : (try? await store.allPhotos()) ?? []
+        let trips = stats.trips
+        return await Task.detached(priority: .userInitiated) {
+            WonderStoryBuilder.make(stat: stat, trips: trips, photos: photos)
+        }.value
+    }
+
+    /// Outer border rings per country, for the world poster. Only the requested codes are loaded.
     func borderRings(for codes: [String]) async -> [String: [[CLLocationCoordinate2D]]] {
         var result: [String: [[CLLocationCoordinate2D]]] = [:]
         for code in Set(codes) {
@@ -1322,6 +1433,7 @@ final class AppViewModel {
     private let scanService = PhotoScanService()
     private let offlineCityGeocoder = OfflineCityGeocoder()
     private let offlineGeocoder = OfflineCountryGeocoder()
+    private let offlineRegions = OfflineRegions()
     private let offlineCoastline = OfflineCoastline()
     private let offlinePlaces = OfflinePlaces()
     private let photoCurator = PhotoCurator()
@@ -1609,14 +1721,6 @@ final class AppViewModel {
         TripInsightsStore.insights(for: trip.id, signature: Self.insightsSignature(for: trip))
     }
 
-    /// The trip's display "vibe": the workout-derived activity when it's known (from cached
-    /// insights), otherwise the location-inferred type. Matches the trip share card's theme.
-    func vibe(for trip: Trip) -> TripType {
-        // Touch the revision so SwiftUI re-evaluates callers when insights are recomputed.
-        _ = insightsRevision
-        return TripShareTheme.decide(trip: trip, insights: cachedInsights(for: trip)).tripTypeOverride ?? trip.tripType
-    }
-
     /// Turn on the Insights module and present the Health permission sheet.
     /// Returns whether the authorization request completed (not whether reads were granted —
     /// HealthKit hides that; callers detect denial as "no data").
@@ -1647,7 +1751,6 @@ final class AppViewModel {
         didRefreshHealthAuthorization = true
         guard await healthKit.requestAuthorization() else { return }
         TripInsightsStore.clearAll()
-        insightsRevision &+= 1
     }
 
     /// Compute (or reuse cached) insights for a trip. HealthKit queries run inside the
@@ -1701,7 +1804,6 @@ final class AppViewModel {
             activeSpan: trip.startDate...max(trip.endDate, isLive(trip) ? now : trip.endDate),
             now: now)
         TripInsightsStore.save(insights)
-        insightsRevision &+= 1
         return insights
     }
 
@@ -1853,9 +1955,39 @@ final class AppViewModel {
         await performScan()
     }
 
-    /// Build the Year in Travel recap for the given year (defaults to the current year).
+    /// Years with any trips, most recent first.
+    var tripYears: [Int] {
+        let calendar = Calendar.current
+        return Set(stats.trips.flatMap { [calendar.component(.year, from: $0.startDate),
+                                          calendar.component(.year, from: $0.endDate)] }).sorted(by: >)
+    }
+
+    /// The years to look back on in the Me tab. The current one joins when its recap comes out.
+    var recapYears: [Int] {
+        let latest = YearRecapSeason.latestYear(on: Date())
+        return tripYears.filter { $0 <= latest }
+    }
+
+    /// The recap to show on Today: only around year-end, and only for a year with trips.
+    var seasonalRecapYear: Int? {
+        YearRecapSeason.year(on: Date()).flatMap { tripYears.contains($0) ? $0 : nil }
+    }
+
+    /// The current year when it has trips and its recap isn't out yet.
+    var upcomingRecapYear: Int? {
+        let year = Calendar.current.component(.year, from: Date())
+        return YearRecapSeason.latestYear(on: Date()) < year && tripYears.contains(year) ? year : nil
+    }
+
+    /// The recap a notification or Siri opens: the one that's out, else the last one. On a cold
+    /// launch the trips may not have loaded yet, and the latest year is right then too.
+    var latestRecapYear: Int {
+        seasonalRecapYear ?? recapYears.first ?? YearRecapSeason.latestYear(on: Date())
+    }
+
+    /// Build the Year in Travel recap for the given year.
     /// Year-scoped: filters photos to the year and runs the same engines as the dashboard.
-    func makeYearRecap(year: Int = Calendar.current.component(.year, from: Date())) async -> RecapModel {
+    func makeYearRecap(year: Int) async -> RecapModel {
         let all = (try? await store.allPhotos()) ?? []
         let yearPhotos = all.filter {
             $0.isGeocoded && Calendar.current.component(.year, from: $0.date) == year
@@ -2320,30 +2452,26 @@ final class AppViewModel {
         await NotificationService.notifyTripReady(tripID: trip.id, flag: trip.flag, country: trip.displayName)
     }
 
-    /// Around year-end, schedule the "Year in Travel is ready" nudge for Jan 2
-    /// (once per year, only if travelled). Covers December openers (schedules ahead)
-    /// and early-January openers who missed December (delivered soon).
+    /// Plan the "Year in Travel is ready" nudge for the evening the recap comes out, as soon as
+    /// the year has a trip. Someone who first opens the app while the recap is already out gets
+    /// it straight away. Once per year.
     private func maybeScheduleYearRecap() async {
-        let cal = Calendar.current
-        let now = Date()
-        let month = cal.component(.month, from: now)
-        let day = cal.component(.day, from: now)
-        let currentYear = cal.component(.year, from: now)
-
-        // The year the recap is about: this year in December, last year in early January.
-        let recapYear: Int?
-        if month == 12 { recapYear = currentYear }
-        else if month == 1 && day <= 7 { recapYear = currentYear - 1 }
-        else { recapYear = nil }
-        guard let year = recapYear else { return }
-
+        let year = YearRecapSeason.yearToNotify(on: Date())
         var years = Set(UserDefaults.standard.stringArray(forKey: notifiedRecapYearsKey) ?? [])
-        guard !years.contains(String(year)) else { return }
-        guard stats.trips.contains(where: { cal.component(.year, from: $0.startDate) == year }) else { return }
-
+        guard !years.contains(String(year)), tripYears.contains(year) else { return }
+        // Without permission nothing was planned, so try again after a later scan.
+        guard await NotificationService.scheduleYearRecap(year: year) else { return }
         years.insert(String(year))
         UserDefaults.standard.set(Array(years), forKey: notifiedRecapYearsKey)
-        await NotificationService.scheduleYearRecap(year: year)
+    }
+
+    /// Nudges were turned off: take back a planned recap notification, and forget it so that
+    /// turning nudges on again plans it anew.
+    private func cancelPlannedYearRecap() async {
+        let cancelled = await NotificationService.cancelYearRecaps()
+        guard !cancelled.isEmpty else { return }
+        let years = Set(UserDefaults.standard.stringArray(forKey: notifiedRecapYearsKey) ?? [])
+        UserDefaults.standard.set(Array(years.subtracting(cancelled)), forKey: notifiedRecapYearsKey)
     }
 
     /// Fire a "new country" notification when a photo taken *today* is the first

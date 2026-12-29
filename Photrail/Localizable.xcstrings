@@ -66,16 +66,6 @@
         }
       }
     },
-    "%@  %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@  %2$@"
-          }
-        }
-      }
-    },
     "%@ · %@" : {
       "localizations" : {
         "en" : {
@@ -109,6 +99,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ · %2$lld foto's"
+          }
+        }
+      }
+    },
+    "%@ · last in %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · last in %2$@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · laatst in %2$@"
           }
         }
       }
@@ -180,6 +186,32 @@
         }
       }
     },
+    "%@ and %@ since %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %2$@ since %3$@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ en %2$@ sinds %3$@"
+          }
+        }
+      }
+    },
+    "%@ close to home" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ dicht bij huis"
+          }
+        }
+      }
+    },
     "%@ Day %lld in %@" : {
       "localizations" : {
         "nl" : {
@@ -222,6 +254,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ uur achter op thuis"
+          }
+        }
+      }
+    },
+    "%@ in %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ in %2$@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ in %2$@"
           }
         }
       }
@@ -342,25 +390,18 @@
     "%@ One of the New 7 Wonders" : {
 
     },
-    "%@ Peak %lld bpm — tap a photo to see its vibe" : {
-      "extractionState" : "manual",
+    "%@ Seen in person" : {
+
+    },
+    "%@ so far" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ Peak %2$lld bpm — tap a photo to see its vibe"
-          }
-        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ Piek %2$lld bpm — tik op een foto voor de sfeer"
+            "value" : "%@ tot nu toe"
           }
         }
       }
-    },
-    "%@ Seen in person" : {
-
     },
     "%@ steps" : {
       "extractionState" : "manual",
@@ -375,23 +416,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ stappen"
-          }
-        }
-      }
-    },
-    "%@ That's %@× the %@!" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ That's %2$@× the %3$@!"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ Dat is %2$@× de %3$@!"
           }
         }
       }
@@ -446,12 +470,70 @@
         }
       }
     },
+    "%@, %@ of %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@ of %3$@."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@ van %3$@."
+          }
+        }
+      }
+    },
+    "%@, %@ since %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@ since %3$@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@ sinds %3$@"
+          }
+        }
+      }
+    },
+    "%@, about %@ km" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, about %2$@ km"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, ongeveer %2$@ km"
+          }
+        }
+      }
+    },
     "%@, like at home" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@, zoals thuis"
+          }
+        }
+      }
+    },
+    "%@. Tap one to explore." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Tik er een aan om te verkennen."
           }
         }
       }
@@ -755,23 +837,6 @@
         }
       }
     },
-    "%lld flights climbed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld flights climbed"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld verdiepingen beklommen"
-          }
-        }
-      }
-    },
     "%lld new achievements" : {
       "localizations" : {
         "nl" : {
@@ -808,12 +873,44 @@
         }
       }
     },
+    "%lld of %lld regions." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld regions."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld van %2$lld regio's."
+          }
+        }
+      }
+    },
     "%lld of %lld unlocked" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld van %lld ontgrendeld"
+          }
+        }
+      }
+    },
+    "%lld of %lld World Wonders" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld World Wonders"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld van de %2$lld wereldwonderen"
           }
         }
       }
@@ -891,6 +988,86 @@
         }
       }
     },
+    "%lld places" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld place"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld places"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld plaats"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld plaatsen"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld regions" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld region"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld regions"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld regio"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld regio's"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld short visits since %@. If family or friends live there, add it as a place and those visits won't count as trips." : {
       "localizations" : {
         "nl" : {
@@ -937,16 +1114,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "%lld Trips" : {
-      "localizations" : {
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld reizen"
           }
         }
       }
@@ -1040,16 +1207,6 @@
         }
       }
     },
-    "%lld%% seen" : {
-      "localizations" : {
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld%% gezien"
-          }
-        }
-      }
-    },
     "+%lld" : {
 
     },
@@ -1125,16 +1282,6 @@
         }
       }
     },
-    "1 Trip" : {
-      "localizations" : {
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 reis"
-          }
-        }
-      }
-    },
     "1 year ago today" : {
       "localizations" : {
         "nl" : {
@@ -1152,6 +1299,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Een stad verschijnt hier pas nadat ze is herkend. Stadsnamen worden na de hoofdscan herkend, dus als de jouwe ontbreekt, geef het even tijd of herindexeer via het tabblad Ik."
+          }
+        }
+      }
+    },
+    "A famous place in %@" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Een bekende plek in %@"
           }
         }
       }
@@ -1202,23 +1359,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Een vlottere start"
-          }
-        }
-      }
-    },
-    "A steady balance of walking and snapping." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A steady balance of walking and snapping."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Een gelijkmatige balans tussen wandelen en fotograferen."
           }
         }
       }
@@ -1362,6 +1502,16 @@
         }
       }
     },
+    "Add a photo" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voeg een foto toe"
+          }
+        }
+      }
+    },
     "Add a Place" : {
       "localizations" : {
         "nl" : {
@@ -1378,6 +1528,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Voeg een reis toe"
+          }
+        }
+      }
+    },
+    "Add a trip from before you took photos, and it counts here too." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voeg een reis toe van voor je foto's nam, dan telt die hier ook mee."
           }
         }
       }
@@ -1463,16 +1623,6 @@
         }
       }
     },
-    "Add flights" : {
-      "localizations" : {
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vluchten toevoegen"
-          }
-        }
-      }
-    },
     "Add Flights" : {
       "localizations" : {
         "nl" : {
@@ -1523,6 +1673,16 @@
         }
       }
     },
+    "Add the dates and places you remember, and this page fills in: the map and your trip." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voeg de datums en plaatsen toe die je je herinnert, en deze pagina vult zich aan: de kaart en je reis."
+          }
+        }
+      }
+    },
     "Add these flights" : {
       "localizations" : {
         "nl" : {
@@ -1543,6 +1703,16 @@
         }
       }
     },
+    "Add trip details" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voeg reisgegevens toe"
+          }
+        }
+      }
+    },
     "Add where you lived, work or study, or family you visit often, under Home & Places. Photos there aren't trips, just like at home." : {
       "localizations" : {
         "nl" : {
@@ -1559,6 +1729,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Handmatig toegevoegd"
+          }
+        }
+      }
+    },
+    "Added by you" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Door jou toegevoegd"
           }
         }
       }
@@ -1694,19 +1874,22 @@
         }
       }
     },
-    "Based on the areas around the places you took photos." : {
-      "extractionState" : "manual",
+    "Based on %lld%% of your travels" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Based on the areas around the places you took photos."
-          }
-        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gebaseerd op de gebieden rond de plaatsen waar je foto's hebt gemaakt."
+            "value" : "Gebaseerd op %lld%% van je reizen"
+          }
+        }
+      }
+    },
+    "Been here before?" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hier al eens geweest?"
           }
         }
       }
@@ -1854,6 +2037,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wijzig"
+          }
+        }
+      }
+    },
+    "Change photo" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wijzig foto"
           }
         }
       }
@@ -2264,12 +2457,33 @@
         }
       }
     },
+    "Countries, continents, trips and wonders now show when you were there, on maps you can tap through, with your photos of each place or visit." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Landen, continenten, reizen en wonderen tonen nu wanneer je er was, op kaarten waar je doorheen kunt tikken, met je foto's van elke plek of elk bezoek."
+          }
+        }
+      }
+    },
     "Country" : {
+      "extractionState" : "stale",
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Land"
+          }
+        }
+      }
+    },
+    "Country by country" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Land per land"
           }
         }
       }
@@ -2290,6 +2504,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "land bezocht"
+          }
+        }
+      }
+    },
+    "Cover photo" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Omslagfoto"
           }
         }
       }
@@ -2460,6 +2684,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dag %1$lld van %2$lld"
+          }
+        }
+      }
+    },
+    "Day by day" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dag per dag"
           }
         }
       }
@@ -2748,6 +2982,16 @@
         }
       }
     },
+    "Edit note" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notitie bewerken"
+          }
+        }
+      }
+    },
     "Edit Place" : {
       "localizations" : {
         "nl" : {
@@ -2842,6 +3086,16 @@
         }
       }
     },
+    "Every place has a story" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elke plek heeft een verhaal"
+          }
+        }
+      }
+    },
     "Every share card" : {
       "localizations" : {
         "nl" : {
@@ -2875,23 +3129,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enthousiast"
-          }
-        }
-      }
-    },
-    "Excitement Meter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Excitement Meter"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Spanningsmeter"
           }
         }
       }
@@ -3007,6 +3244,16 @@
         }
       }
     },
+    "Famous places in %@" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bekende plekken in %@"
+          }
+        }
+      }
+    },
     "Find a city, town or landmark in %@ with Apple Maps." : {
       "localizations" : {
         "nl" : {
@@ -3110,6 +3357,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vluchten"
+          }
+        }
+      }
+    },
+    "floors climbed" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "verdiepingen geklommen"
           }
         }
       }
@@ -3294,12 +3551,22 @@
         }
       }
     },
-    "Getting there, between countries and coming home." : {
+    "Getting there and back" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Heenreis, tussen landen en terugreis."
+            "value" : "Heen en terug"
+          }
+        }
+      }
+    },
+    "Give a planned trip its own cover photo, and add how you'll travel: by car, train, bus, boat or plane." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geef een geplande reis een eigen omslagfoto en voeg toe hoe je zult reizen: met de auto, trein, bus, boot of het vliegtuig."
           }
         }
       }
@@ -3429,23 +3696,6 @@
         }
       }
     },
-    "Heart rate matched to %lld photos" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Heart rate matched to %lld photos"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hartslag gekoppeld aan %lld foto's"
-          }
-        }
-      }
-    },
     "Heart rate, climbs and workouts from your trips, via Apple Health." : {
       "localizations" : {
         "nl" : {
@@ -3486,13 +3736,22 @@
         }
       }
     },
-    "Highest" : {
-      "extractionState" : "stale",
+    "highest heart rate" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hoogste"
+            "value" : "hoogste hartslag"
+          }
+        }
+      }
+    },
+    "Highest point %@" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoogste punt %@"
           }
         }
       }
@@ -3581,6 +3840,16 @@
         }
       }
     },
+    "How active you were" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoe actief je was"
+          }
+        }
+      }
+    },
     "How did you travel?" : {
       "localizations" : {
         "nl" : {
@@ -3617,6 +3886,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hoe het wordt gemeten"
+          }
+        }
+      }
+    },
+    "How will you travel?" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoe ga je reizen?"
+          }
+        }
+      }
+    },
+    "How Will You Travel?" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoe ga je reizen?"
           }
         }
       }
@@ -3731,16 +4020,6 @@
         }
       }
     },
-    "Itinerary" : {
-      "localizations" : {
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reisschema"
-          }
-        }
-      }
-    },
     "Its reminders are cancelled too." : {
       "localizations" : {
         "nl" : {
@@ -3757,6 +4036,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Net begonnen"
+          }
+        }
+      }
+    },
+    "kcal burned" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kcal verbrand"
           }
         }
       }
@@ -3801,32 +4090,12 @@
         }
       }
     },
-    "Landmark Seen" : {
-      "localizations" : {
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bezienswaardigheid gezien"
-          }
-        }
-      }
-    },
     "Landmarks" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bezienswaardigheden"
-          }
-        }
-      }
-    },
-    "Landmarks Seen" : {
-      "localizations" : {
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bezienswaardigheden gezien"
           }
         }
       }
@@ -3841,12 +4110,42 @@
         }
       }
     },
+    "Last here %@" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laatst hier %@"
+          }
+        }
+      }
+    },
+    "Last seen %@" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laatst gezien %@"
+          }
+        }
+      }
+    },
     "Later" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Later"
+          }
+        }
+      }
+    },
+    "Latest first." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laatste eerst."
           }
         }
       }
@@ -3949,23 +4248,6 @@
         }
       }
     },
-    "Lots of steps and lots of photos — always on the move." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lots of steps and lots of photos — always on the move."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Veel stappen en veel foto's — altijd onderweg."
-          }
-        }
-      }
-    },
     "Lower voltage than at home: check that your chargers handle 100–240 V" : {
       "localizations" : {
         "nl" : {
@@ -3998,6 +4280,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kaart"
+          }
+        }
+      }
+    },
+    "Map of famous places" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaart van bekende plekken"
+          }
+        }
+      }
+    },
+    "Map of the countries you visited" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaart van de landen die je bezocht"
+          }
+        }
+      }
+    },
+    "Map of the regions you visited" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaart van de regio's die je bezocht"
           }
         }
       }
@@ -4250,6 +4562,7 @@
       }
     },
     "New 7 Wonder" : {
+      "extractionState" : "stale",
       "localizations" : {
         "nl" : {
           "stringUnit" : {
@@ -4275,6 +4588,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nieuw in Photrail"
+          }
+        }
+      }
+    },
+    "New pages to look back on" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nieuwe pagina's om op terug te blikken"
+          }
+        }
+      }
+    },
+    "Newest first. New photos appear here." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nieuwste eerst. Nieuwe foto's verschijnen hier."
           }
         }
       }
@@ -4337,16 +4670,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Geen steden komen overeen met “%@”."
-          }
-        }
-      }
-    },
-    "No countries visited on this continent yet." : {
-      "localizations" : {
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nog geen landen bezocht op dit continent."
           }
         }
       }
@@ -4455,6 +4778,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nog geen foto's van dag %lld"
+          }
+        }
+      }
+    },
+    "No photos from here yet" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nog geen foto's van hier"
           }
         }
       }
@@ -4633,6 +4966,16 @@
         }
       }
     },
+    "Not been here yet" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nog niet geweest"
+          }
+        }
+      }
+    },
     "Not set" : {
       "localizations" : {
         "nl" : {
@@ -4654,6 +4997,7 @@
       }
     },
     "Not yet" : {
+      "extractionState" : "stale",
       "localizations" : {
         "nl" : {
           "stringUnit" : {
@@ -4679,16 +5023,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Notitie"
-          }
-        }
-      }
-    },
-    "Notes" : {
-      "localizations" : {
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notities"
           }
         }
       }
@@ -4739,23 +5073,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Oceanië"
-          }
-        }
-      }
-    },
-    "of %@ explored" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "of %@ explored"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "van %@ verkend"
           }
         }
       }
@@ -4813,12 +5130,12 @@
         }
       }
     },
-    "On days you travelled in earlier years, relive that day: its route on a map, its morning, afternoon and evening, and a film that rolls back the years. Find it on the Dashboard." : {
+    "On days you travelled in earlier years, relive that day: its route on a map, its morning, afternoon and evening, and a film that rolls back the years. Find it on Today." : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Op dagen dat je in vorige jaren op reis was, herbeleef je die dag: de route op een kaart, de ochtend, namiddag en avond, en een film die de jaren terugdraait. Je vindt het op het Dashboard."
+            "value" : "Op dagen dat je in vorige jaren op reis was, herbeleef je die dag: de route op een kaart, de ochtend, namiddag en avond, en een film die de jaren terugdraait. Je vindt het bij Vandaag."
           }
         }
       }
@@ -5147,6 +5464,16 @@
         }
       }
     },
+    "Photos since %@" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto's sinds %@"
+          }
+        }
+      }
+    },
     "Photos taken at famous landmarks, monuments and cultural sites." : {
       "localizations" : {
         "nl" : {
@@ -5372,6 +5699,26 @@
         }
       }
     },
+    "Pick everything you'll use." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies alles wat je gaat gebruiken."
+          }
+        }
+      }
+    },
+    "Pick everything you'll use. Plane stays on while the trip has flights." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies alles wat je gaat gebruiken. Vliegtuig blijft aan zolang de reis vluchten heeft."
+          }
+        }
+      }
+    },
     "pizza slices" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5395,6 +5742,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plek"
+          }
+        }
+      }
+    },
+    "Place by place" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plaats per plaats"
           }
         }
       }
@@ -5455,6 +5812,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vliegtuig"
+          }
+        }
+      }
+    },
+    "Planned trips" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geplande reizen"
           }
         }
       }
@@ -5667,6 +6034,16 @@
         }
       }
     },
+    "Region by region" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regio per regio"
+          }
+        }
+      }
+    },
     "Reindex" : {
       "localizations" : {
         "nl" : {
@@ -5800,6 +6177,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Thuis verwijderen"
+          }
+        }
+      }
+    },
+    "Remove photo" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwijder foto"
+          }
+        }
+      }
+    },
+    "Rename trip" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reis hernoemen"
           }
         }
       }
@@ -6165,12 +6562,22 @@
         }
       }
     },
-    "See everywhere you went this year — and share your recap." : {
+    "See all %@" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zie overal waar je dit jaar was — en deel je overzicht."
+            "value" : "Bekijk alle %@"
+          }
+        }
+      }
+    },
+    "See everywhere you went, and share your recap." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zie overal waar je was en deel je overzicht."
           }
         }
       }
@@ -6181,6 +6588,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bekijk in Game Center"
+          }
+        }
+      }
+    },
+    "See the photo" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bekijk de foto"
           }
         }
       }
@@ -6262,12 +6679,22 @@
         }
       }
     },
-    "Seen · %@" : {
+    "Seen %@" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gezien · %@"
+            "value" : "Gezien %@"
+          }
+        }
+      }
+    },
+    "Seen in %@" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gezien in %@"
           }
         }
       }
@@ -6554,12 +6981,32 @@
         }
       }
     },
-    "Show all %lld cities" : {
+    "Show all %lld countries" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Toon alle %lld steden"
+            "value" : "Toon alle %lld landen"
+          }
+        }
+      }
+    },
+    "Show all %lld days" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toon alle %lld dagen"
+          }
+        }
+      }
+    },
+    "Show all %lld places" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toon alle %lld plaatsen"
           }
         }
       }
@@ -6570,6 +7017,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Toon alle %lld reizen"
+          }
+        }
+      }
+    },
+    "Show all %lld visits" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toon alle %lld bezoeken"
           }
         }
       }
@@ -6656,6 +7113,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "sinds %@"
+          }
+        }
+      }
+    },
+    "Since %@ · %@ so far" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Since %1$@ · %2$@ so far"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sinds %1$@ · al %2$@"
           }
         }
       }
@@ -6841,12 +7314,32 @@
         }
       }
     },
+    "steps" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "stappen"
+          }
+        }
+      }
+    },
     "Steps" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stappen"
+          }
+        }
+      }
+    },
+    "steps, %@ a day" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "stappen, %@ per dag"
           }
         }
       }
@@ -6858,6 +7351,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Je steden worden nog gezocht… Een stad verschijnt hier pas nadat ze is herkend, wat iets langer duurt dan de rest van de scan. Kom zo terug als de jouwe er nog niet bij staat."
+          }
+        }
+      }
+    },
+    "Still to see" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nog te zien"
           }
         }
       }
@@ -6983,6 +7486,16 @@
         }
       }
     },
+    "Take a photo there and it joins your wonders." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neem er een foto en de plek komt bij je wonderen."
+          }
+        }
+      }
+    },
     "Take more geotagged photos and it'll appear here." : {
       "localizations" : {
         "nl" : {
@@ -7013,6 +7526,16 @@
         }
       }
     },
+    "Tap a dot to see the photos taken there." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tik op een stip voor de foto's die je daar nam."
+          }
+        }
+      }
+    },
     "Tap a style to see what it's based on" : {
       "localizations" : {
         "nl" : {
@@ -7029,6 +7552,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tik op Privacy en beveiliging en daarna op Locatievoorzieningen."
+          }
+        }
+      }
+    },
+    "Tap to explore." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tik om te verkennen."
           }
         }
       }
@@ -7121,12 +7654,32 @@
         }
       }
     },
+    "That photo couldn't be loaded" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die foto kon niet worden geladen"
+          }
+        }
+      }
+    },
     "That place isn't in this country" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die plek ligt niet in dit land"
+          }
+        }
+      }
+    },
+    "The areas you've visited now follow real provinces and states. How much of a country you've explored is more precise too, so it may be lower than before." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De gebieden die je hebt bezocht volgen nu echte provincies en staten. Hoeveel je van een land hebt verkend is ook preciezer, dus dat kan lager zijn dan voorheen."
           }
         }
       }
@@ -7439,6 +7992,16 @@
         }
       }
     },
+    "Today and Places now lead with your own photos, and a wonder you visited gets the big spot on that day's postcard." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vandaag en Plaatsen tonen nu vooral je eigen foto's, en een wonder dat je bezocht krijgt de grote plek op de postkaart van die dag."
+          }
+        }
+      }
+    },
     "Today's postcard" : {
       "localizations" : {
         "nl" : {
@@ -7569,23 +8132,6 @@
         }
       }
     },
-    "Travel Fuel" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Travel Fuel"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reisbrandstof"
-          }
-        }
-      }
-    },
     "Travel Map" : {
       "localizations" : {
         "nl" : {
@@ -7602,23 +8148,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reismeldingen"
-          }
-        }
-      }
-    },
-    "Travel Persona" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Travel Persona"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reispersona"
           }
         }
       }
@@ -7721,12 +8250,12 @@
         }
       }
     },
-    "Trips are journeys away from home, so your home country isn't counted as one." : {
+    "Trips close to home" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reizen zijn tochten weg van huis, dus je thuisland telt niet als reis."
+            "value" : "Reizen dicht bij huis"
           }
         }
       }
@@ -7992,33 +8521,6 @@
         }
       }
     },
-    "Vertical Exploration" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vertical Exploration"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verticale verkenning"
-          }
-        }
-      }
-    },
-    "View this trip" : {
-      "localizations" : {
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bekijk deze reis"
-          }
-        }
-      }
-    },
     "View trip" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8036,12 +8538,12 @@
         }
       }
     },
-    "Visited" : {
+    "Visited %@" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bezocht"
+            "value" : "Bezocht %@"
           }
         }
       }
@@ -8167,16 +8669,6 @@
         }
       }
     },
-    "Watch trip film" : {
-      "localizations" : {
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bekijk de reisfilm"
-          }
-        }
-      }
-    },
     "Water trip" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8245,6 +8737,16 @@
         }
       }
     },
+    "When were you here?" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wanneer was je hier?"
+          }
+        }
+      }
+    },
     "Where next?" : {
       "localizations" : {
         "en" : {
@@ -8277,6 +8779,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Waar je woonde, werkt of studeert, of familie die je vaak bezoekt. Foto's daar zijn geen reizen, net als thuis. De landen tellen wel mee."
+          }
+        }
+      }
+    },
+    "Where you stood" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waar je stond"
+          }
+        }
+      }
+    },
+    "Where you went" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waar je was"
+          }
+        }
+      }
+    },
+    "Where you're going" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waar je heen gaat"
+          }
+        }
+      }
+    },
+    "Where you've been" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waar je was"
           }
         }
       }
@@ -8352,7 +8894,28 @@
         }
       }
     },
+    "With Lifetime, your Year in Travel is now something to look forward to: it comes out on December 15 and stays on Today until January 15. Find earlier years under Me." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Met Lifetime is je Reisjaar nu iets om naar uit te kijken: het verschijnt op 15 december en blijft tot en met 15 januari bij Vandaag staan. Eerdere jaren vind je bij Mij."
+          }
+        }
+      }
+    },
+    "Without one, you see a photo from an earlier trip there, if you have any." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zonder omslagfoto zie je een foto van een eerdere reis daarheen, als je die hebt."
+          }
+        }
+      }
+    },
     "Wonder" : {
+      "extractionState" : "stale",
       "localizations" : {
         "nl" : {
           "stringUnit" : {
@@ -8385,16 +8948,6 @@
         }
       }
     },
-    "Wonder Seen" : {
-      "localizations" : {
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wonder gezien"
-          }
-        }
-      }
-    },
     "Wonders" : {
       "localizations" : {
         "nl" : {
@@ -8405,32 +8958,12 @@
         }
       }
     },
-    "Wonders & Landmarks" : {
+    "Wonders you saw" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wonderen en bezienswaardigheden"
-          }
-        }
-      }
-    },
-    "Wonders & Landmarks Seen" : {
-      "localizations" : {
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wonderen en bezienswaardigheden gezien"
-          }
-        }
-      }
-    },
-    "Wonders Seen" : {
-      "localizations" : {
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wonderen gezien"
+            "value" : "Wonderen die je zag"
           }
         }
       }
@@ -8495,6 +9028,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wereldzwerver"
+          }
+        }
+      }
+    },
+    "World Wonder" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wereldwonder"
           }
         }
       }
@@ -8602,6 +9145,16 @@
         }
       }
     },
+    "Yesterday" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gisteren"
+          }
+        }
+      }
+    },
     "Yoga" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8625,23 +9178,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jij"
-          }
-        }
-      }
-    },
-    "You burned %lld kcal" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You burned %lld kcal"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Je verbrandde %lld kcal"
           }
         }
       }
@@ -8704,23 +9240,6 @@
         }
       }
     },
-    "You cover serious ground between shots." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You cover serious ground between shots."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Je legt flink wat afstand af tussen foto's."
-          }
-        }
-      }
-    },
     "You spent %lld%% of %@ abroad 🌍" : {
       "localizations" : {
         "en" : {
@@ -8733,23 +9252,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Je bracht %1$lld%% van %2$@ in het buitenland door 🌍"
-          }
-        }
-      }
-    },
-    "You stop constantly — every corner is a photo." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You stop constantly — every corner is a photo."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Je stopt voortdurend — elke hoek is een foto."
           }
         }
       }
@@ -8827,12 +9329,48 @@
         }
       }
     },
+    "Your %@ recap comes out on %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your %1$@ recap comes out on %2$@."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je overzicht van %1$@ verschijnt op %2$@."
+          }
+        }
+      }
+    },
     "Your %@ Year in Travel" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jouw reisjaar %@"
+          }
+        }
+      }
+    },
+    "Your %lld trips" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jouw %lld reizen"
+          }
+        }
+      }
+    },
+    "Your %lld visits" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jouw %lld bezoeken"
           }
         }
       }
@@ -8937,6 +9475,16 @@
         }
       }
     },
+    "Your next continent?" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jouw volgende continent?"
+          }
+        }
+      }
+    },
     "Your next trip, picked for you" : {
       "localizations" : {
         "en" : {
@@ -8949,6 +9497,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Je volgende reis, voor jou gekozen"
+          }
+        }
+      }
+    },
+    "Your note" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jouw notitie"
+          }
+        }
+      }
+    },
+    "Your photos up front" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je foto's op de voorgrond"
           }
         }
       }
@@ -9034,12 +9602,52 @@
         }
       }
     },
+    "Your trip" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jouw reis"
+          }
+        }
+      }
+    },
+    "Your visit" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jouw bezoek"
+          }
+        }
+      }
+    },
     "Your Year in Travel" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jouw reisjaar"
+          }
+        }
+      }
+    },
+    "Your Year in Travel is now something to look forward to: it comes out on December 15 and stays on Today until January 15. Find earlier years under Me." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je Reisjaar is nu iets om naar uit te kijken: het verschijnt op 15 december en blijft tot en met 15 januari bij Vandaag staan. Eerdere jaren vind je bij Mij."
+          }
+        }
+      }
+    },
+    "Your year, at year's end" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je jaar, aan het einde van het jaar"
           }
         }
       }

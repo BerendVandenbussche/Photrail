@@ -44,10 +44,15 @@ enum WhatsNew {
     /// The announcement for this release, or `nil` for none.
     ///
     /// Someone who skipped a release never saw its sheet, and only one is ever shown, so it
-    /// depends on the last one seen: who saw 5.14's gets just what's new in 5.15, everyone
-    /// else gets both in one sheet. Both have the same id, so either counts as seen.
+    /// depends on the last one seen: who saw 5.15's gets just what's new in 5.16, who saw
+    /// 5.14's gets 5.15 as well, and everyone else also the biggest of 5.14. All have the same
+    /// id, so any of them counts as seen.
     static func current(lastSeen: String?) -> WhatsNewAnnouncement? {
-        lastSeen == places.id ? relive : reliveAndPlaces
+        switch lastSeen {
+        case stories.id, relive.id: stories
+        case places.id: storiesSheet(followedBy: relive.rows)
+        default: storiesSheet(followedBy: relive.rows + places.rows.prefix(2))
+        }
     }
 
     /// 5.5: sharing. Many users never found the films and share cards behind the toolbar icon.
@@ -132,7 +137,7 @@ enum WhatsNew {
         rows: [
             .init(symbol: "clock.arrow.circlepath", color: .orange,
                   title: "On This Day, reimagined",
-                  detail: "On days you travelled in earlier years, relive that day: its route on a map, its morning, afternoon and evening, and a film that rolls back the years. Find it on the Dashboard."),
+                  detail: "On days you travelled in earlier years, relive that day: its route on a map, its morning, afternoon and evening, and a film that rolls back the years. Find it on Today."),
             .init(symbol: "bus.fill", color: .teal,
                   title: "How did you travel?",
                   detail: "Add car, train, bus or boat to a trip, not just flights. Flights found in your photos are still suggested."),
@@ -140,13 +145,36 @@ enum WhatsNew {
         action: nil
     )
 
-    /// 5.15 for anyone who missed 5.14's sheet: the On This Day day and film, how a trip was
-    /// travelled, and the biggest of 5.14 — trips closer to home and places.
-    static let reliveAndPlaces = WhatsNewAnnouncement(
-        id: relive.id,
-        eyebrow: "New in Photrail",
-        title: "Relive your travels",
-        rows: relive.rows + places.rows.prefix(3),
-        action: nil
-    )
+    /// 5.16: new pages for countries, continents, trips and wonders, visited areas along real
+    /// region borders, own photos throughout, covers and transport for planned trips, and the
+    /// recap as a year-end moment.
+    static let stories = storiesSheet(followedBy: [])
+
+    /// 5.16's rows, then those of earlier releases someone missed.
+    private static func storiesSheet(followedBy missed: [WhatsNewAnnouncement.Row]) -> WhatsNewAnnouncement {
+        WhatsNewAnnouncement(
+            id: "stories-1",
+            eyebrow: "New in Photrail",
+            title: "Every place has a story",
+            rows: [
+                .init(symbol: "flag.fill", color: .blue,
+                      title: "New pages to look back on",
+                      detail: "Countries, continents, trips and wonders now show when you were there, on maps you can tap through, with your photos of each place or visit."),
+                .init(symbol: "map.fill", color: .green,
+                      title: "Region by region",
+                      detail: "The areas you've visited now follow real provinces and states. How much of a country you've explored is more precise too, so it may be lower than before."),
+                .init(symbol: "photo.fill", color: .purple,
+                      title: "Your photos up front",
+                      detail: "Today and Places now lead with your own photos, and a wonder you visited gets the big spot on that day's postcard."),
+                .init(symbol: "suitcase.fill", color: .indigo,
+                      title: "Planned trips",
+                      detail: "Give a planned trip its own cover photo, and add how you'll travel: by car, train, bus, boat or plane."),
+                .init(symbol: "gift.fill", color: .pink,
+                      title: "Your year, at year's end",
+                      detail: "Your Year in Travel is now something to look forward to: it comes out on December 15 and stays on Today until January 15. Find earlier years under Me.",
+                      freeDetail: "With Lifetime, your Year in Travel is now something to look forward to: it comes out on December 15 and stays on Today until January 15. Find earlier years under Me."),
+            ] + missed,
+            action: nil
+        )
+    }
 }

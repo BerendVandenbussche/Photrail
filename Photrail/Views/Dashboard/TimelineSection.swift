@@ -23,8 +23,8 @@ struct TimelineSection: View {
                 .padding(.horizontal, 4)
             }
         }
-        .padding(16)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .padding(AppCard.padding)
+        .card()
     }
 }
 

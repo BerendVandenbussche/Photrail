@@ -1,17 +1,27 @@
 import SwiftUI
 
-/// "How did you travel?" for a trip: any of car, train, bus, boat and plane. Plane leads on
-/// to the flights, which the trip page edits in its own sheet.
+/// "How did you travel?" for a trip, or "How will you travel?" for a planned one: any of car,
+/// train, bus, boat and plane. Plane leads on to the flights, which the page edits in its own
+/// sheet. Every change is saved straight away.
 struct TransportPickerSheet: View {
-    let trip: Trip
+    /// Whether the trip is a plan, which only changes the wording.
+    let isPlanned: Bool
+    let flightCount: Int
+    let onSelect: (Set<TripTransport>) -> Void
     /// Opens the flights editor once this sheet has closed.
     let onEditFlights: () -> Void
 
-    @Environment(AppViewModel.self) private var appVM
     @Environment(\.dismiss) private var dismiss
-    @State private var selected: Set<TripTransport> = []
+    @State private var selected: Set<TripTransport>
 
-    private var flightCount: Int { appVM.flights(for: trip).count }
+    init(chosen: [TripTransport], flightCount: Int, isPlanned: Bool = false,
+         onSelect: @escaping (Set<TripTransport>) -> Void, onEditFlights: @escaping () -> Void) {
+        self.isPlanned = isPlanned
+        self.flightCount = flightCount
+        self.onSelect = onSelect
+        self.onEditFlights = onEditFlights
+        _selected = State(initialValue: Set(chosen))
+    }
 
     var body: some View {
         NavigationStack {
@@ -36,9 +46,7 @@ struct TransportPickerSheet: View {
                         .disabled(locked)
                     }
                 } footer: {
-                    Text(flightCount > 0
-                         ? "Pick everything you used. Plane stays on while the trip has flights."
-                         : "Pick everything you used.")
+                    footer
                 }
 
                 if selected.contains(.plane) || flightCount > 0 {
@@ -53,7 +61,7 @@ struct TransportPickerSheet: View {
                     }
                 }
             }
-            .navigationTitle("How Did You Travel?")
+            .navigationTitle(isPlanned ? Text("How Will You Travel?") : Text("How Did You Travel?"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -62,12 +70,22 @@ struct TransportPickerSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .onAppear { selected = Set(appVM.chosenTransport(for: trip)) }
+    }
+
+    private var footer: Text {
+        if isPlanned {
+            return flightCount > 0
+                ? Text("Pick everything you'll use. Plane stays on while the trip has flights.")
+                : Text("Pick everything you'll use.")
+        }
+        return flightCount > 0
+            ? Text("Pick everything you used. Plane stays on while the trip has flights.")
+            : Text("Pick everything you used.")
     }
 
     private func toggle(_ mode: TripTransport) {
         if selected.contains(mode) { selected.remove(mode) } else { selected.insert(mode) }
-        appVM.setTransport(selected, for: trip)
+        onSelect(selected)
         Haptics.soft()
     }
 }

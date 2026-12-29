@@ -45,7 +45,7 @@ struct FriendsSection: View {
     }
 
     private var header: some View {
-        SectionHeader(title: "Friends", systemImage: "person.2.fill")
+        SectionHeader(title: "Friends")
     }
 
     // MARK: Ranking

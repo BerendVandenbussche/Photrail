@@ -21,6 +21,11 @@ struct PlacesView: View {
     @State private var showTripEditor = false
     @State private var showLocationGuide = false
     @State private var editingTrip: ManualTrip?
+    /// The photo that shows each seen wonder best, by wonder.
+    @State private var wonderCovers: [String: String] = [:]
+    @State private var scrollOffset = ScrollOffset()
+    /// The scroll view's identity. A new one starts at the top.
+    @State private var scrollViewID = 0
     /// Trip rows and country cards zoom open into their page. Ids can't clash: trips are
     /// `trip-…`/`manual:…`, countries two-letter codes.
     @Namespace private var tripZoom
@@ -82,31 +87,30 @@ struct PlacesView: View {
                     .zoomTransition(sourceID: country.id, in: tripZoom)
             }
             .sheet(item: $selectedContinent) { ContinentDetailView(stat: $0) }
-            .sheet(item: $selectedWonder) { wonder in
-                WonderDetailView(stat: wonder, trip: tripFor(wonder))
-            }
+            .sheet(item: $selectedWonder) { WonderDetailView(stat: $0) }
         }
     }
 
     private var content: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 20, pinnedViews: [.sectionHeaders]) {
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                 WorldExploredHero(percentage: stats.worldPercentage,
                                   countryCount: stats.countryCount)
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
+                    .padding(.bottom, 20)
 
                 Section {
-                    segmentBody
+                    // One view, however many parts a list has.
+                    VStack(alignment: .leading, spacing: 24) { segmentBody }
                         .id(segment)
-                        .transition(.opacity.combined(with: .offset(y: 6)))
+                        .padding(.vertical, 20)
                 } header: {
                     @Bindable var appVM = appVM
                     Picker("", selection: $appVM.placesSegment) {
                         ForEach(PlacesSegment.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    .sensoryFeedback(.selection, trigger: appVM.placesSegment)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 10)
                     .background(.bar)
@@ -114,7 +118,7 @@ struct PlacesView: View {
 
                 if !stats.timelineEntries.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        SectionHeader(title: "Activity", systemImage: "chart.bar")
+                        SectionHeader(title: "Activity")
                             .padding(.horizontal, 20)
                         TimelineSection(entries: stats.timelineEntries)
                             .padding(.horizontal, 20)
@@ -122,10 +126,22 @@ struct PlacesView: View {
                     .padding(.top, 4)
                 }
 
-                Spacer(minLength: 30)
+                Spacer(minLength: 50)
             }
-            .animation(Motion.smooth, value: segment)
         }
+        .trackScrollOffset(scrollOffset)
+        .id(scrollViewID)
+        // The lists differ a lot in length, and a scroll view keeps its position when its content
+        // gets shorter, which left a short list out of sight above an empty screen. So once
+        // scrolled, another list gets a new scroll view. `scrollTo` wasn't reliable here: the
+        // stack is lazy, so what it should scroll to may not be loaded.
+        .onChange(of: segment) {
+            guard scrollOffset.y > 0 else { return }
+            scrollOffset.y = 0
+            scrollViewID += 1
+        }
+        .sensoryFeedback(.selection, trigger: segment)
+        .pageBackground()
     }
 
     @ViewBuilder
@@ -156,15 +172,21 @@ struct PlacesView: View {
             ForEach(countries) { country in
                 let manual = appVM.isManualCountry(country.id)
                 Button { selectedCountry = country } label: {
-                    CountryGridCard(country: country,
-                                    manual: manual,
-                                    coverage: manual ? nil : appVM.coverage(for: country))
+                    PhotoGridCard(title: country.localizedName, emoji: country.flag,
+                                  photoID: CountryCoverStore.knownID(for: country, trips: trips(in: [country.id])),
+                                  detail: manual ? String(localized: "Added manually")
+                                      : "\(L.photos(country.photoCount)) · \(L.trips(country.tripCount))",
+                                  progress: manual ? nil : appVM.coverage(for: country))
                         .zoomSource(id: country.id, in: tripZoom)
                 }
                 .buttonStyle(.pressable)
             }
         }
         .padding(.horizontal, 20)
+    }
+
+    private func trips(in codes: Set<String>) -> [Trip] {
+        stats.trips.filter { !codes.isDisjoint(with: $0.countryCodes) }
     }
 
     // MARK: - Manual trip helpers
@@ -194,57 +216,64 @@ struct PlacesView: View {
     private var tripsList: some View {
         let upcoming = appVM.upcomingTrips
         if !upcoming.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Upcoming")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 20).padding(.bottom, 6)
-                ForEach(upcoming) { plan in
-                    NavigationLink { PlannedTripDetailView(planID: plan.id) } label: { PlannedTripRow(plan: plan) }
-                        .buttonStyle(.pressable)
-                        .contextMenu {
-                            Button(role: .destructive) { appVM.removePlannedTrip(id: plan.id) } label: {
-                                Label("Delete plan", systemImage: "trash")
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(title: "Upcoming").padding(.horizontal, 20)
+                VStack(spacing: 0) {
+                    ForEach(upcoming) { plan in
+                        NavigationLink { PlannedTripDetailView(planID: plan.id) } label: { PlannedTripRow(plan: plan) }
+                            .buttonStyle(.pressable)
+                            .contextMenu {
+                                Button(role: .destructive) { appVM.removePlannedTrip(id: plan.id) } label: {
+                                    Label("Delete plan", systemImage: "trash")
+                                }
                             }
-                        }
-                    if plan.id != upcoming.last?.id { Divider().padding(.leading, 78) }
+                        if plan.id != upcoming.last?.id { TripListRow.divider }
+                    }
                 }
+                .card()
+                .padding(.horizontal, 20)
             }
-            .padding(.bottom, 8)
         }
         if tripsByYear.isEmpty {
             ContentUnavailableView("No trips yet", systemImage: "suitcase")
                 .padding(.vertical, 8)
         } else {
-            LazyVStack(alignment: .leading, spacing: 16) {
+            LazyVStack(alignment: .leading, spacing: 24) {
                 ForEach(tripsByYear, id: \.year) { group in
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(String(group.year))
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 20).padding(.bottom, 6)
-                        ForEach(group.trips) { trip in
-                            NavigationLink {
-                                TripDetailView(trip: trip).zoomTransition(sourceID: trip.id, in: tripZoom)
-                            } label: {
-                                TripRow(trip: trip).zoomSource(id: trip.id, in: tripZoom)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(verbatim: String(group.year))
+                            .font(.title3.weight(.bold))
+                            .padding(.horizontal, 20)
+                        VStack(spacing: 0) {
+                            ForEach(group.trips) { trip in
+                                tripLink(trip)
+                                if trip.id != group.trips.last?.id { TripListRow.divider }
                             }
-                            .buttonStyle(.pressable)
-                            .contextMenu {
-                                if trip.isManual {
-                                    Button { editTrip(trip) } label: {
-                                        Label("Edit trip", systemImage: "pencil")
-                                    }
-                                    Button(role: .destructive) {
-                                        if let id = trip.manualTripID { appVM.removeManualTrip(id: id) }
-                                    } label: {
-                                        Label("Delete trip", systemImage: "trash")
-                                    }
-                                }
-                            }
-                            if trip.id != group.trips.last?.id { Divider().padding(.leading, 78) }
                         }
+                        .card()
+                        .padding(.horizontal, 20)
                     }
+                }
+            }
+        }
+    }
+
+    private func tripLink(_ trip: Trip) -> some View {
+        NavigationLink {
+            TripDetailView(trip: trip).zoomTransition(sourceID: trip.id, in: tripZoom)
+        } label: {
+            TripListRow(trip: trip).zoomSource(id: trip.id, in: tripZoom)
+        }
+        .buttonStyle(.pressable)
+        .contextMenu {
+            if trip.isManual {
+                Button { editTrip(trip) } label: {
+                    Label("Edit trip", systemImage: "pencil")
+                }
+                Button(role: .destructive) {
+                    if let id = trip.manualTripID { appVM.removeManualTrip(id: id) }
+                } label: {
+                    Label("Delete trip", systemImage: "trash")
                 }
             }
         }
@@ -254,10 +283,16 @@ struct PlacesView: View {
 
     private var continentsList: some View {
         let items = stats.continents.sorted { $0.photoCount > $1.photoCount }
-        return LazyVStack(spacing: 12) {
+        let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+        return LazyVGrid(columns: columns, spacing: 12) {
             ForEach(items) { stat in
+                let total = ContinentMapper.totalCountries(in: stat.continent)
                 Button { selectedContinent = stat } label: {
-                    ContinentCard(stat: stat)
+                    PhotoGridCard(title: stat.continent.displayName, emoji: stat.continent.emoji,
+                                  photoID: continentPhotoID(stat),
+                                  detail: String(localized: "\(stat.countryCount) of \(total) countries"),
+                                  progress: total > 0 ? Double(stat.countryCount) / Double(total) : 0,
+                                  isDimmed: !stat.visited)
                 }
                 .buttonStyle(.pressable)
             }
@@ -265,11 +300,11 @@ struct PlacesView: View {
         .padding(.horizontal, 20)
     }
 
-    /// The most recent trip on which this wonder was photographed, if any.
-    private func tripFor(_ stat: WonderStat) -> Trip? {
-        stats.trips
-            .filter { trip in trip.wonders.contains { $0.id == stat.wonder.id } }
-            .max { $0.startDate < $1.startDate }
+    /// The photo at the top of the continent's page.
+    private func continentPhotoID(_ stat: ContinentStat) -> String? {
+        CountryCoverStore.leading(of: stat.countries, home: appVM.homeCountryCode).flatMap {
+            CountryCoverStore.knownID(for: $0, trips: trips(in: Set(stat.countries.map(\.id))))
+        }
     }
 
     // MARK: - Wonders (seen first)
@@ -286,33 +321,68 @@ struct PlacesView: View {
         let landmarks = sortedWonders(.landmark)
         let sevenSeen = sevenWonders.filter(\.seen).count
         let sevenTotal = sevenWonders.count
-        return VStack(spacing: 16) {
+        return VStack(spacing: 24) {
             WonderHunterHero(seen: sevenSeen, total: sevenTotal,
                              percentage: sevenTotal == 0 ? 0 : Int((Double(sevenSeen) / Double(sevenTotal) * 100).rounded()))
 
-            wonderGrid(title: "World Wonders", systemImage: "star.circle.fill", items: sevenWonders)
-            wonderGrid(title: "Landmarks", systemImage: "building.columns", items: landmarks)
+            wonderGrid(title: "World Wonders", items: sevenWonders)
+            wonderGrid(title: "Landmarks", items: landmarks)
         }
         .padding(.horizontal, 20)
-    }
-
-    @ViewBuilder
-    private func wonderGrid(title: LocalizedStringKey, systemImage: String, items: [WonderStat]) -> some View {
-        if !items.isEmpty {
-            let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-            VStack(alignment: .leading, spacing: 10) {
-                SectionHeader(title: title, systemImage: systemImage)
-                LazyVGrid(columns: columns, spacing: 12) {
-                    ForEach(items) { stat in
-                        Button { if stat.seen { selectedWonder = stat } } label: {
-                            WonderGridCard(stat: stat)
-                        }
-                        .buttonStyle(.pressable)
-                        .disabled(!stat.seen)
-                    }
+        .task(id: stats.wonders.filter(\.seen).map(\.id)) {
+            // One wonder at a time, so several don't have Vision look at photos at once.
+            for stat in sevenWonders + landmarks where stat.seen && !Task.isCancelled {
+                if let id = await WonderCover.resolve(wonderID: stat.wonder.id, candidates: stat.photoIDs) {
+                    wonderCovers[stat.id] = id
                 }
             }
         }
+    }
+
+    /// The seen ones as picture cards, the others by name.
+    @ViewBuilder
+    private func wonderGrid(title: LocalizedStringKey, items: [WonderStat]) -> some View {
+        let seen = items.filter(\.seen)
+        let unseen = items.filter { !$0.seen }
+        if !items.isEmpty {
+            let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader(title: title)
+                if !seen.isEmpty {
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ForEach(seen) { stat in
+                            Button { selectedWonder = stat } label: {
+                                WonderPhotoCard(name: stat.wonder.name, emoji: stat.wonder.emoji,
+                                                photoID: wonderCovers[stat.id], detail: seenText(stat),
+                                                isLocked: false, width: nil)
+                            }
+                            .buttonStyle(.pressable)
+                        }
+                    }
+                }
+                if !unseen.isEmpty {
+                    Text("Still to see")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    FlowLayout(spacing: 8, rowSpacing: 8) {
+                        ForEach(unseen) { stat in
+                            Text(verbatim: stat.wonder.name)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 14).padding(.vertical, 9)
+                                .background(AppCard.fill, in: Capsule())
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func seenText(_ stat: WonderStat) -> String {
+        guard let date = stat.firstSeen ?? stat.lastSeen else { return String(localized: "Seen") }
+        let year = String(Calendar.current.component(.year, from: date))
+        return String(localized: "Seen in \(year)")
     }
 }
 
@@ -372,130 +442,6 @@ private struct WorldExploredHero: View {
                            startPoint: .topLeading, endPoint: .bottomTrailing),
             in: RoundedRectangle(cornerRadius: AppCard.radius, style: .continuous)
         )
-    }
-}
-
-// MARK: - Rows
-
-/// A country tile in the Places grid: flag badge, name, counts and a "spread" bar.
-private struct CountryGridCard: View {
-    let country: CountryStat
-    let manual: Bool
-    let coverage: Double?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(country.flag)
-                .font(.system(size: 30))
-                .frame(width: 52, height: 52)
-                .background(Color.primary.opacity(0.06),
-                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(country.localizedName)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-                Text(manual
-                     ? "Added manually"
-                     : "\(L.photos(country.photoCount)) · \(L.trips(country.tripCount))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-
-            // Geographic-spread bar — how much of the country's extent your photos cover.
-            if let coverage {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.primary.opacity(0.1))
-                        Capsule().fill(Color.accentColor)
-                            .frame(width: max(6, geo.size.width * CGFloat(coverage)))
-                    }
-                }
-                .frame(height: 6)
-            } else {
-                Color.clear.frame(height: 6)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .card()
-        .contentShape(Rectangle())
-    }
-}
-
-private struct TripRow: View {
-    let trip: Trip
-    @Environment(AppViewModel.self) private var appVM
-
-    var body: some View {
-        let vibe = appVM.vibe(for: trip)
-        HStack(spacing: 14) {
-            FlagCluster(flags: trip.countries.map(\.flag), size: 44)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(trip.displayName)
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
-                Text("\(vibe.emoji) \(vibe.title) · \(trip.dateRangeText)")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer()
-            if trip.isManual {
-                Image(systemName: "hand.draw")
-                    .font(.caption2).foregroundStyle(.tertiary)
-                    .accessibilityLabel(Text("Added by hand"))
-            }
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 8)
-        .contentShape(Rectangle())
-    }
-}
-
-/// A continent row: globe emoji, name with a progress bar, and "X of Y / NN% seen".
-private struct ContinentCard: View {
-    let stat: ContinentStat
-
-    private var total: Int { ContinentMapper.totalCountries(in: stat.continent) }
-    private var fraction: CGFloat {
-        guard total > 0 else { return 0 }
-        return CGFloat(min(1, Double(stat.countryCount) / Double(total)))
-    }
-    private var pct: Int { Int((Double(fraction) * 100).rounded()) }
-
-    var body: some View {
-        HStack(spacing: 14) {
-            Text(stat.continent.emoji)
-                .font(.system(size: 32))
-                .grayscale(stat.visited ? 0 : 1)
-                .opacity(stat.visited ? 1 : 0.5)
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text(stat.continent.displayName)
-                    .font(.headline).foregroundStyle(.primary)
-                RevealedProgress(value: Double(fraction)) { shown in
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Color.primary.opacity(0.1))
-                            Capsule().fill(Color.accentColor)
-                                .frame(width: max(fraction > 0 ? 6 : 0, geo.size.width * shown))
-                        }
-                    }
-                }
-                .frame(height: 6)
-            }
-
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("\(stat.countryCount) of \(total)")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                Text("\(pct)% seen")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .padding(16)
-        .card()
-        .contentShape(Rectangle())
     }
 }
 
@@ -567,52 +513,6 @@ private struct WonderHunterHero: View {
         case 75..<100: return "Wonder Master"
         default:      return "Legend"
         }
-    }
-}
-
-/// A wonder tile in the grid: emoji, name and a green "Seen · year" or a muted "Not yet".
-private struct WonderGridCard: View {
-    let stat: WonderStat
-
-    private var year: String? {
-        guard let date = stat.firstSeen ?? stat.lastSeen else { return nil }
-        return String(Calendar.current.component(.year, from: date))
-    }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Text(stat.wonder.emoji)
-                .font(.system(size: 30))
-                .grayscale(stat.seen ? 0 : 1)
-                .opacity(stat.seen ? 1 : 0.4)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(stat.wonder.name)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(stat.seen ? .primary : .secondary)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-                if stat.seen {
-                    HStack(spacing: 4) {
-                        Image(systemName: "checkmark").font(.caption2.weight(.bold))
-                        if let year {
-                            Text("Seen · \(year)").font(.caption.weight(.semibold))
-                        } else {
-                            Text("Seen").font(.caption.weight(.semibold))
-                        }
-                    }
-                    .foregroundStyle(.green)
-                } else {
-                    Text("Not yet")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .card()
-        .contentShape(Rectangle())
     }
 }
 

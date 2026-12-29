@@ -2,8 +2,9 @@ import SwiftUI
 import Photos
 import CoreLocation
 
-/// Detail for a single trip: a hero photo, key stats, a map of the cities visited
-/// (joined in visit order), the itinerary, wonders seen, and the trip's photos.
+/// A trip as something to look back on: a big cover saying when it was, your note, the route on
+/// a map with how you travelled, the photos per place or per day, the wonders, and how active
+/// you were. The map and the photo rows share their numbers, so together they're the itinerary.
 struct TripDetailView: View {
     /// The trip as it was when the page opened. Read through `trip`, which follows the
     /// latest scan, so a trip in progress grows while it's on screen.
@@ -21,6 +22,11 @@ struct TripDetailView: View {
     @Environment(AppViewModel.self) private var appVM
     @Environment(\.dismiss) private var dismissPage
     @State private var coverImage: UIImage?
+    @State private var coverID: String?
+    /// The photos per place or per day.
+    @State private var story: TripStory?
+    @State private var showAllChapters = false
+    @State private var showManualEditor = false
     @State private var showNotATrip = false
     @State private var showReport = false
     @State private var showSharePreview = false
@@ -50,20 +56,13 @@ struct TripDetailView: View {
     @State private var filmStatus: FreeFilmAllowance.Status = .unlimited
     /// Per-photo heart-rate "vibe", filled by the insights section, used to badge the grid.
     @State private var excitement: [String: ExcitementSample] = [:]
-    /// Cached Health insights for this trip — drives the activity "vibe" pill and the
-    /// share card's theme so the two always agree.
+    /// Cached Health insights for this trip, for the share card's theme.
     @State private var insights: TripInsights?
     /// Vision-picked photo per wonder, so the row shows the monument rather than whatever was
     /// shot last inside its radius. Resolved once per wonder and cached in `WonderCoverStore`.
     @State private var wonderCovers: [String: String] = [:]
     /// How far the page has scrolled, for the hero's parallax and title fade.
     @State private var heroScroll = ScrollOffset()
-
-    /// The trip's "vibe" pill: the workout-derived activity when there's a strong signal,
-    /// otherwise the location-inferred type.
-    private var tripType: TripType {
-        TripShareTheme.decide(trip: trip, insights: insights).tripTypeOverride ?? trip.tripType
-    }
 
     /// The trip with any just-edited custom name applied, so a rename shows immediately
     /// in this view (header, title, share preview) without waiting for the recompute.
@@ -75,60 +74,39 @@ struct TripDetailView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 24) {
-                header
+            VStack(alignment: .leading, spacing: 30) {
+                hero
 
-                tripTypeBadge
+                if !note.isEmpty { noteQuote }
 
-                statsSection
-
-                notesSection
-
-                if !trip.stops.isEmpty {
-                    // Flights from the plan are drawn too, but the map frames the stops only:
-                    // long flight arcs would zoom it out until the itinerary was lost.
-                    TripMapView(stops: trip.stops, flights: appVM.flights(for: trip),
-                                multiCountry: trip.isMultiCountry)
-                        .frame(height: 320)
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .padding(.horizontal, 20)
-                } else if !appVM.flights(for: trip).isEmpty {
-                    // No stops to show (a trip entered by hand): the flights are the map.
-                    FlightRouteMap(flights: appVM.flights(for: trip))
-                        .frame(height: 240)
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .padding(.horizontal, 20)
-                } else if trip.coordinate.latitude != 0 || trip.coordinate.longitude != 0 {
-                    LocationMiniMap(latitude: trip.coordinate.latitude,
-                                    longitude: trip.coordinate.longitude,
-                                    glyph: trip.flag, spanMeters: 400_000)
-                        .padding(.horizontal, 20)
-                }
-
-                flightsRow
+                whereSection
 
                 if let suggestion = appVM.placeSuggestion(for: trip) {
                     PlaceSuggestionCard(suggestion: suggestion, onAccept: { dismissPage() })
                         .padding(.horizontal, 20)
                 }
 
-                if !trip.stops.isEmpty { stopsSection }
+                if let story, !story.chapters.isEmpty { chaptersSection(story) }
+
+                if !trip.photoIDs.isEmpty { allPhotosButton }
 
                 if !trip.wonders.isEmpty { wondersSection }
 
-                // Health-powered insights come after the trip's own itinerary — the trip
-                // itself leads, activity context follows.
                 TripInsightsSection(trip: trip, excitement: $excitement)
 
-                PhotoGridSection(photoIDs: trip.photoIDs, limit: 90,
-                                 excitementByPhotoID: excitement)
+                if note.isEmpty { addNoteButton }
             }
-            .padding(.bottom, 8)
+            .padding(.bottom, 30)
         }
         .trackScrollOffset(heroScroll)
+        .ignoresSafeArea(edges: .top)
+        .background(Color(.systemGroupedBackground))
+        // For the back button of pages opened from here; the cover already shows the name.
         .navigationTitle(displayTrip.displayName)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
+            ToolbarItem(placement: .principal) { Text(verbatim: "").accessibilityHidden(true) }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showSharePreview = true } label: {
                     Image(systemName: "square.and.arrow.up")
@@ -211,7 +189,10 @@ struct TripDetailView: View {
                 showFlightsEditor = true
             }
         }) {
-            TransportPickerSheet(trip: trip) { flightsAfterTransport = true }
+            TransportPickerSheet(chosen: appVM.chosenTransport(for: trip),
+                                 flightCount: appVM.flights(for: trip).count,
+                                 onSelect: { appVM.setTransport($0, for: trip) },
+                                 onEditFlights: { flightsAfterTransport = true })
         }
         .sheet(isPresented: $showFlightsEditor, onDismiss: { editorStartFlights = nil }) {
             FlightsEditorSheet(flights: editorStartFlights ?? appVM.flights(for: trip),
@@ -231,6 +212,15 @@ struct TripDetailView: View {
             routeGuess = guess.prefill?.flights
         }
         .sheet(isPresented: $showPaywall) { LifetimePaywallView() }
+        .sheet(isPresented: $showManualEditor, onDismiss: {
+            // Deleted in the editor: there is nothing left to show.
+            if appVM.manualTrip(for: trip) == nil { dismissPage() }
+        }) {
+            ManualTripEditorView(existing: appVM.manualTrip(for: trip))
+        }
+        // The editor can change the name too.
+        .onChange(of: trip.customName) { _, name in customName = name }
+        .task(id: storyKey) { await loadStory() }
         .task { await loadCover() }
         // Re-run when the trip gains photos or the app comes back to the foreground: a trip
         // in progress keeps collecting workouts that weren't in Health the last time we read it.
@@ -253,207 +243,234 @@ struct TripDetailView: View {
         filmStatus = FreeFilmAllowance.status(tripID: trip.id, hasLifetime: appVM.hasLifetime)
     }
 
-    private var tripTypeBadge: some View {
-        HStack(spacing: 6) {
-            Text(tripType.emoji)
-            Text(tripType.title).font(.subheadline.weight(.semibold))
-        }
-        .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(Capsule().fill(Color.accentColor.opacity(0.12)))
-        .padding(.horizontal, 20)
-    }
+    // MARK: - Hero
 
-    // MARK: - Notes
+    private var hero: some View {
+        StoryHero(cover: coverImage, coverID: coverID, height: trip.photoIDs.isEmpty ? 300 : 440,
+                  placeholder: trip.flagsLine, scroll: heroScroll) {
+            if isLive {
+                LiveTripPill(day: daysSoFar)
+            } else {
+                StoryPill(text: trip.isManual ? String(localized: "Added by you") : StoryPill.ago(trip.endDate))
+            }
 
-    private var notesSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "Notes").padding(.horizontal, 20)
-
-            Button { showNoteEditor = true } label: {
-                if note.isEmpty {
-                    HStack(spacing: 10) {
-                        Image(systemName: "square.and.pencil").foregroundStyle(.tint)
-                        Text("Add a note").foregroundStyle(.secondary)
-                        Spacer()
-                    }
-                    .padding(AppCard.padding)
-                    .card()
-                } else {
-                    HStack(alignment: .top, spacing: 12) {
-                        Text(appVM.profileEmoji)
-                            .font(.system(size: 24))
-                            .frame(width: 40, height: 40)
-                            .background(Circle().fill(Color.accentColor.opacity(0.15)))
-                        Text(note)
-                            .font(.subheadline).foregroundStyle(.primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .padding(AppCard.padding)
-                    .card()
+            // Tapping the name renames the trip (with a subtle pencil affordance).
+            Button { showRenameEditor = true } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(displayTrip.displayName)
+                        .font(.system(size: 36, weight: .black, design: .rounded))
+                        .foregroundStyle(.white)
+                        .lineLimit(2).minimumScaleFactor(0.55)
+                        .multilineTextAlignment(.leading)
+                        .shadow(color: .black.opacity(0.3), radius: 10, y: 3)
+                    Image(systemName: "pencil")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.8))
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .padding(.horizontal, 20)
+            .accessibilityHint(Text("Rename trip"))
+
+            Text(verbatim: "\(trip.flagsLine)  \(whenText)")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.9))
+                .lineLimit(2)
+
+            // Next to each other, or below each other when the texts are too long for that.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { heroButtons }
+                VStack(alignment: .leading, spacing: 8) { heroButtons }
+            }
+            .padding(.top, 4)
         }
     }
 
-    // MARK: - Header (hero cover)
-
-    private static let heroHeight: CGFloat = 280
-
-    private var header: some View {
-        ZStack(alignment: .bottomLeading) {
-            ZStack(alignment: .bottomLeading) {
-                // Placeholder that stays put while the cover loads, so the photo can
-                // simply cross-fade in over it instead of swapping layouts.
-                LinearGradient(colors: [Color(red: 0.20, green: 0.18, blue: 0.45),
-                                        Color(red: 0.33, green: 0.20, blue: 0.52)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                if coverImage == nil {
-                    Text(trip.isMultiCountry ? trip.flagsLine : trip.flag)
-                        .font(.system(size: trip.isMultiCountry ? 52 : 84))
-                        .opacity(0.35)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    @ViewBuilder
+    private var heroButtons: some View {
+        if trip.photoIDs.isEmpty {
+            if appVM.manualTrip(for: trip) != nil {
+                Button { showManualEditor = true } label: {
+                    heroLabel(Text("Edit trip"), symbol: "pencil", prominent: true)
                 }
-
-                if let coverImage {
-                    Image(uiImage: coverImage)
-                        .resizable().scaledToFill()
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 280)
-                        .clipped()
-                        .transition(.opacity)
-                }
-
-                LinearGradient(colors: [.clear, .black.opacity(0.7)],
-                               startPoint: .center, endPoint: .bottom)
+                .buttonStyle(.pressable)
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: Self.heroHeight)
-            .clipped()
-            // Scrolls away slower than the page; stretches into the gap when pulled down.
-            .parallaxHero(heroScroll, height: Self.heroHeight)
-
-            VStack(alignment: .leading, spacing: 4) {
-                if isLive { LiveTripPill().padding(.bottom, 4) }
-                Text(trip.dateRangeText.uppercased())
-                    .font(.system(size: 12, weight: .bold)).tracking(1.2)
-                    .foregroundStyle(.white.opacity(0.85))
-                // Tapping the name renames the trip (with a subtle pencil affordance).
-                Button { showRenameEditor = true } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(trip.isMultiCountry ? "\(trip.flagsLine)  \(displayTrip.displayName)" : "\(trip.flag) \(displayTrip.displayName)")
-                            .font(.system(size: 30, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
-                            .lineLimit(2).minimumScaleFactor(0.6)
-                            .multilineTextAlignment(.leading)
-                        Image(systemName: "pencil")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.7))
-                    }
-                }
-                .buttonStyle(.plain)
-
-                if !trip.photoIDs.isEmpty {
-                    HStack(spacing: 8) {
-                        Button { showSharePreview = true } label: {
-                            TripFilmButton(status: filmStatus)
-                        }
-                        .buttonStyle(.pressable)
-
-                        // A postcard per day, starting on the last one.
-                        Button {
-                            postcardRequest = AppViewModel.PostcardRequest(day: trip.endDate, tripID: trip.id)
-                        } label: {
-                            Label("Postcards", systemImage: "envelope.fill")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 14).padding(.vertical, 8)
-                                .background(.ultraThinMaterial, in: Capsule())
-                                .environment(\.colorScheme, .dark)
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(.pressable)
-                    }
-                    .padding(.top, 8)
-                }
+        } else {
+            // While you're still there, today's postcard comes first; the film is under Share.
+            if !isLive {
+                Button { showSharePreview = true } label: { TripFilmButton(status: filmStatus) }
+                    .buttonStyle(.pressable)
             }
-            .padding(20)
-            .scrollFade(heroScroll, distance: 220)
+            // A postcard per day, starting on the last one.
+            Button {
+                postcardRequest = AppViewModel.PostcardRequest(day: trip.endDate, tripID: trip.id)
+            } label: {
+                heroLabel(isLive && Calendar.current.isDateInToday(trip.endDate) ? Text("Today's postcard")
+                                                                                 : Text("Postcards"),
+                          symbol: "envelope.fill", prominent: isLive)
+            }
+            .buttonStyle(.pressable)
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: Self.heroHeight)
-        // Clipped at the sides and bottom only, so the stretch can spill upward.
-        .mask(Rectangle().padding(.top, -1000))
-        .animation(.easeInOut(duration: 0.45), value: coverImage != nil)
     }
 
-    // MARK: - Stats
-
-    private var statItems: [(icon: String, value: String, label: String)] {
-        var items: [(String, String, String)] = []
-        if trip.routeDistanceKm >= 1 {
-            items.append(("arrow.triangle.swap", "\(Int(trip.routeDistanceKm).formatted()) km", "Traveled"))
-        }
-        items.append(("calendar", trip.durationText, "Duration"))
-        if trip.isMultiCountry {
-            items.append(("globe.europe.africa", "\(trip.countries.count)", "Countries"))
-        }
-        items.append(("building.2", "\(trip.cities.count)", trip.cities.count == 1 ? "City" : "Cities"))
-        items.append(("photo.stack", "\(trip.photoCount)", "Photos"))
-        if let peak = trip.highestAltitudeText, (trip.highestAltitude ?? 0) >= 1000 {
-            items.append(("mountain.2", peak, "Highest"))
-        }
-        return items
+    private func heroLabel(_ text: Text, symbol: String, prominent: Bool) -> some View {
+        Label { text } icon: { Image(systemName: symbol) }
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .foregroundStyle(prominent ? .black : .white)
+            .padding(.horizontal, 16)
+            .frame(height: 44)
+            .background {
+                if prominent {
+                    Capsule().fill(.white)
+                } else {
+                    Capsule().fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
+                }
+            }
+            .contentShape(Capsule())
     }
 
-    private var statsSection: some View {
-        FlowLayout(spacing: 10, rowSpacing: 10) {
-            ForEach(statItems, id: \.label) { item in
-                HStack(spacing: 8) {
-                    Image(systemName: item.icon)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.tint)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(item.value).font(.subheadline.weight(.bold))
-                        Text(LocalizedStringKey(item.label)).font(.caption2).foregroundStyle(.secondary)
+    /// Which day of the trip it is today.
+    private var daysSoFar: Int {
+        let calendar = Calendar.current
+        return (calendar.dateComponents([.day], from: calendar.startOfDay(for: trip.startDate),
+                                        to: calendar.startOfDay(for: Date())).day ?? 0) + 1
+    }
+
+    /// "Jun 12 – Jun 20, 2026 · 9 days", or since when for a trip in progress.
+    private var whenText: String {
+        if isLive {
+            let start = trip.startDate.formatted(.dateTime.day().month(.wide))
+            return String(localized: "Since \(start) · \(L.days(daysSoFar)) so far")
+        }
+        return "\(trip.dateRangeText) · \(trip.durationText)"
+    }
+
+    // MARK: - Note
+
+    private var noteQuote: some View {
+        Button { showNoteEditor = true } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(verbatim: "“\(note)”")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.leading)
+                Text("Your note")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 20)
+        .accessibilityHint(Text("Edit note"))
+    }
+
+    private var addNoteButton: some View {
+        Button { showNoteEditor = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "square.and.pencil").foregroundStyle(.tint)
+                Text("Add a note").font(.headline)
+                Spacer(minLength: 0)
+            }
+            .padding(AppCard.padding)
+            .background(Color(.secondarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 20)
+    }
+
+    // MARK: - Where you went
+
+    /// The route with how it was travelled below it. Flights found in the photos are offered
+    /// first, unless the user said the trip went another way.
+    private var whereSection: some View {
+        let flights = appVM.flights(for: trip)
+        let hint = flights.isEmpty && appVM.wantsFlightHint(for: trip) ? flightHint : nil
+        return VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                SectionHeader(title: "Where you went")
+                if !whereText.isEmpty {
+                    Text(whereText)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            VStack(spacing: 0) {
+                routeMap(flights)
+                if hint == nil {
+                    TransportRow(modes: appVM.transport(for: trip), flights: flights) {
+                        showTransport = true
                     }
                 }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .card(cornerRadius: AppCard.chipRadius)
             }
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+
+            if let hint { hintCard(hint) }
         }
         .padding(.horizontal, 20)
     }
 
-    // MARK: - Itinerary
-
-    /// Flights are drawn on the itinerary map above; this row adds or edits them. Without
-    /// flights, a guess from the photos at airports takes its place when there is one.
     @ViewBuilder
-    private var flightsRow: some View {
-        // Flights found in the photos are offered first, unless the user said the trip
-        // went another way.
-        if let flightHint, appVM.flights(for: trip).isEmpty, appVM.wantsFlightHint(for: trip) {
-            FlightHintCard(
-                hint: flightHint,
-                homeChoices: homeAirportChoices,
-                onPickHome: { self.flightHint = flightHint.replacingHomeAirport(with: $0) },
-                onShowDetails: { showFlightHintDetail = true },
-                onAdd: { addHintFlights(flightHint) },
-                onEdit: {
-                    editorStartFlights = flightHint.flights
-                    showFlightsEditor = true
-                },
-                onDismiss: {
-                    appVM.dismissFlightHint(for: trip)
-                    Haptics.soft()
-                    withAnimation(Motion.smooth) { self.flightHint = nil }
-                })
-            .padding(.horizontal, 20)
-        } else {
-            transportRow
+    private func routeMap(_ flights: [PlannedTrip.Flight]) -> some View {
+        if !trip.stops.isEmpty {
+            // Flights are drawn too, but the map frames the stops only: long flight arcs would
+            // zoom it out until the route was lost.
+            TripMapView(stops: trip.stops, flights: flights, multiCountry: trip.isMultiCountry)
+                .frame(height: 320)
+        } else if !flights.isEmpty {
+            // No stops to show (a trip entered by hand): the flights are the map.
+            FlightRouteMap(flights: flights)
+                .frame(height: 240)
+        } else if trip.coordinate.latitude != 0 || trip.coordinate.longitude != 0 {
+            LocationMiniMap(latitude: trip.coordinate.latitude,
+                            longitude: trip.coordinate.longitude,
+                            glyph: trip.flag, spanMeters: 400_000)
         }
+    }
+
+    /// "4 places, about 250 km · Highest point 2,962 m". Only what says something: one place
+    /// has no distance, and a low highest point isn't worth a mention.
+    private var whereText: String {
+        var parts: [String] = []
+        let places = Set(trip.stops.map(\.name)).count
+        if places > 1 {
+            if isLive {
+                parts.append(String(localized: "\(L.places(places)) so far"))
+            } else if trip.routeDistanceKm >= 10 {
+                let distance = Int(trip.routeDistanceKm.rounded()).formatted()
+                parts.append(String(localized: "\(L.places(places)), about \(distance) km"))
+            } else {
+                parts.append(L.places(places))
+            }
+        }
+        if let peak = trip.highestAltitudeText, (trip.highestAltitude ?? 0) >= 1000 {
+            parts.append(String(localized: "Highest point \(peak)"))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func hintCard(_ hint: FlightHint) -> some View {
+        FlightHintCard(
+            hint: hint,
+            homeChoices: homeAirportChoices,
+            onPickHome: { self.flightHint = hint.replacingHomeAirport(with: $0) },
+            onShowDetails: { showFlightHintDetail = true },
+            onAdd: { addHintFlights(hint) },
+            onEdit: {
+                editorStartFlights = hint.flights
+                showFlightsEditor = true
+            },
+            onDismiss: {
+                appVM.dismissFlightHint(for: trip)
+                Haptics.soft()
+                withAnimation(Motion.smooth) { self.flightHint = nil }
+            })
     }
 
     /// Airports near home to pick from when the hint's home airport is only a guess.
@@ -470,93 +487,131 @@ struct TripDetailView: View {
         withAnimation(Motion.smooth) { flightHint = nil }
     }
 
-    /// How the trip was travelled, and its flights when it has any.
-    private var transportRow: some View {
-        let flights = appVM.flights(for: trip)
-        let modes = appVM.transport(for: trip)
-        return Button { showTransport = true } label: {
-            HStack(spacing: 12) {
-                Image(systemName: modes.first?.symbol ?? "car.fill")
-                    .foregroundStyle(.tint)
-                    .frame(width: 24)
-                if modes.isEmpty {
-                    Text("How did you travel?").foregroundStyle(.primary)
-                } else {
-                    VStack(alignment: .leading, spacing: 2) {
-                        if modes == [.plane] && !flights.isEmpty {
-                            Text("\(flights.count) flights").foregroundStyle(.primary)
+    // MARK: - Photos per place or day
+
+    private static let chapterPreviewCount = 8
+
+    private func chaptersSection(_ story: TripStory) -> some View {
+        let shown = showAllChapters ? story.chapters : Array(story.chapters.prefix(Self.chapterPreviewCount))
+        let count = story.chapters.count
+        return LazyVStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 3) {
+                SectionHeader(title: story.grouping == .places ? "Place by place" : "Day by day")
+                if isLive {
+                    Text("Newest first. New photos appear here.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 20)
+
+            ForEach(shown) { chapter in
+                VStack(alignment: .leading, spacing: 9) {
+                    if chapter.photoIDs.isEmpty {
+                        chapterTitleRow(chapter)
+                    } else {
+                        NavigationLink {
+                            PhotosPage(title: title(of: chapter), photoIDs: chapter.photoIDs,
+                                       excitementByPhotoID: excitement)
+                        } label: {
+                            chapterTitleRow(chapter)
+                        }
+                        .buttonStyle(.plain)
+                        PhotoStrip(photoIDs: chapter.photoIDs, excitementByPhotoID: excitement)
+                    }
+                }
+            }
+
+            if count > Self.chapterPreviewCount {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.25)) { showAllChapters.toggle() }
+                } label: {
+                    Group {
+                        if showAllChapters {
+                            Text("Show less")
+                        } else if story.grouping == .places {
+                            Text("Show all \(count) places")
                         } else {
-                            Text(TripTransport.listText(modes)).foregroundStyle(.primary)
-                        }
-                        if !flights.isEmpty {
-                            Text(verbatim: AppViewModel.routeCodes(flights).joined(separator: " → "))
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text("Show all \(count) days")
                         }
                     }
-                }
-                Spacer()
-                Image(systemName: modes.isEmpty ? "plus.circle.fill" : "chevron.right")
-                    .font(modes.isEmpty ? .body : .caption)
-                    .foregroundStyle(modes.isEmpty ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
-            }
-            .padding(AppCard.padding)
-            .card()
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 20)
-    }
-
-    private var stopsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "Itinerary")
-                .padding(.horizontal, 20)
-
-            ForEach(Array(trip.stops.enumerated()), id: \.element.id) { index, stop in
-                if stop.photoIDs.isEmpty {
-                    stopRow(index: index, stop: stop)
-                        .padding(.horizontal, 20)
-                } else {
-                    NavigationLink {
-                        StopPhotosView(stop: stop)
-                    } label: {
-                        stopRow(index: index, stop: stop, showsChevron: true)
-                            .padding(.horizontal, 20)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-                if stop.id != trip.stops.last?.id {
-                    Divider().padding(.leading, 64)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func stopRow(index: Int, stop: Trip.TripStop, showsChevron: Bool = false) -> some View {
-        HStack(spacing: 14) {
-            ZStack {
-                Circle().fill(Color.accentColor.opacity(0.15)).frame(width: 30, height: 30)
-                Text("\(index + 1)")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .foregroundStyle(.tint)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(trip.isMultiCountry ? "\(stop.flag) \(stop.name)" : stop.name)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                Text(dateLabel(stop.firstVisit))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-            Text("\(stop.photoCount)")
-                .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-            Image(systemName: "photo.stack").font(.caption).foregroundStyle(.tertiary)
-            if showsChevron {
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                    .foregroundStyle(.tint)
+                }
+                .padding(.horizontal, 20)
             }
         }
+    }
+
+    private func chapterTitleRow(_ chapter: TripStory.Chapter) -> some View {
+        HStack(spacing: 12) {
+            if let number = chapter.number {
+                Text(verbatim: "\(number)")
+                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(StoryColor.pin))
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title(of: chapter)).font(.headline).lineLimit(1)
+                if let subtitle = subtitle(of: chapter) {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+            if !chapter.photoIDs.isEmpty {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .frame(minHeight: 44)
+        .padding(.horizontal, 20)
+        .contentShape(Rectangle())
+    }
+
+    /// The place, or the day: "Friday, April 12", "Today" on a trip in progress.
+    private func title(of chapter: TripStory.Chapter) -> String {
+        if let stop = chapter.stop { return trip.isMultiCountry ? "\(stop.flag) \(stop.name)" : stop.name }
+        guard let day = chapter.start else { return "" }
+        if Calendar.current.isDateInToday(day) { return String(localized: "Today") }
+        if Calendar.current.isDateInYesterday(day) { return String(localized: "Yesterday") }
+        let text = day.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        return text.prefix(1).localizedUppercase + text.dropFirst()
+    }
+
+    /// "Jun 12 – 15 · 118 photos" for a place, "Lisbon, Sintra · 48 photos" for a day.
+    private func subtitle(of chapter: TripStory.Chapter) -> String? {
+        guard !chapter.photoIDs.isEmpty else { return nil }
+        let photos = L.photos(chapter.photoIDs.count)
+        if chapter.stop != nil, let start = chapter.start, let end = chapter.end {
+            let dates = Calendar.current.isDate(start, inSameDayAs: end)
+                ? start.formatted(.dateTime.month(.abbreviated).day())
+                : (start..<end).formatted(.interval.month(.abbreviated).day())
+            return "\(dates) · \(photos)"
+        }
+        guard !chapter.cities.isEmpty else { return photos }
+        return "\(chapter.cities.prefix(3).joined(separator: ", ")) · \(photos)"
+    }
+
+    private var allPhotosButton: some View {
+        NavigationLink {
+            PhotosPage(title: displayTrip.displayName, photoIDs: trip.photoIDs, excitementByPhotoID: excitement)
+        } label: {
+            Text(trip.photoIDs.count == 1 ? String(localized: "See the photo")
+                                          : String(localized: "See all \(L.photos(trip.photoIDs.count))"))
+                .font(.headline)
+                .foregroundStyle(.tint)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .background(Color(.secondarySystemGroupedBackground),
+                            in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+        .padding(.horizontal, 20)
     }
 
     // MARK: - Wonders
@@ -566,59 +621,45 @@ struct TripDetailView: View {
         appVM.stats.wonders.first { $0.wonder.id == id }
     }
 
-    private var wondersSectionTitle: LocalizedStringKey {
-        let hasWonder = trip.wonders.contains { $0.isOfficial }
-        let hasLandmark = trip.wonders.contains { !$0.isOfficial }
-        if hasWonder && hasLandmark { return "Wonders & Landmarks Seen" }
-        if hasWonder {
-            let count = trip.wonders.filter(\.isOfficial).count
-            return count == 1 ? "Wonder Seen" : "Wonders Seen"
-        }
-        let count = trip.wonders.filter { !$0.isOfficial }.count
-        return count == 1 ? "Landmark Seen" : "Landmarks Seen"
-    }
-
     private var wondersSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: wondersSectionTitle)
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "Wonders you saw")
                 .padding(.horizontal, 20)
-
-            ForEach(trip.wonders) { wonder in
-                Button {
-                    if appVM.hasLifetime { selectedWonder = wonderStat(for: wonder.id) }
-                    else { showPaywall = true }
-                } label: {
-                    HStack(spacing: 14) {
-                        if let id = wonderCovers[wonder.id] ?? wonder.photoID {
-                            PhotoThumbnail(assetID: id, size: 48, cornerRadius: 10)
-                        } else {
-                            Text(wonder.emoji)
-                                .font(.system(size: 30))
-                                .frame(width: 48, height: 48)
-                                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(trip.wonders) { wonder in
+                        Button {
+                            if appVM.hasLifetime { selectedWonder = wonderStat(for: wonder.id) }
+                            else { showPaywall = true }
+                        } label: {
+                            WonderPhotoCard(name: wonder.name, emoji: wonder.emoji,
+                                       photoID: wonderCovers[wonder.id] ?? wonder.photoID,
+                                       detail: story?.wonderDates[wonder.id]?
+                                           .formatted(.dateTime.day().month(.wide)),
+                                       isLocked: !appVM.hasLifetime)
                         }
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(wonder.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                            Text(wonder.isOfficial ? "New 7 Wonder" : "Landmark")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Image(systemName: appVM.hasLifetime ? "chevron.right" : "lock.fill")
-                            .font(.caption).foregroundStyle(.tertiary)
+                        .buttonStyle(.pressable)
+                        .disabled(appVM.hasLifetime && wonderStat(for: wonder.id) == nil)
                     }
-                    .padding(.horizontal, 20)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .disabled(appVM.hasLifetime && wonderStat(for: wonder.id) == nil)
-                if wonder.id != trip.wonders.last?.id {
-                    Divider().padding(.leading, 76)
-                }
+                .padding(.horizontal, 20)
             }
+            .scrollClipDisabled()
         }
     }
 
-    // MARK: - Cover + Share
+    // MARK: - Loading
+
+    /// Changes whenever the photos have to be grouped again.
+    private var storyKey: String {
+        "\(trip.id)-\(trip.photoIDs.count)-\(trip.stops.map(\.id).joined(separator: ","))-\(isLive)"
+    }
+
+    private func loadStory() async {
+        let loaded = await appVM.tripStory(for: trip)
+        guard !Task.isCancelled else { return }
+        withAnimation(.easeOut(duration: 0.35)) { story = loaded }
+    }
 
     private func loadCover() async {
         // Reuse the remembered cover if we've curated this trip before — instant, no Vision pass.
@@ -631,7 +672,9 @@ struct TripDetailView: View {
             if let chosen = id { TripCoverStore.setCoverID(chosen, for: trip.id) }
         }
         guard let id else { return }
-        coverImage = await loadImage(id: id, target: CGSize(width: 1080, height: 1080))
+        guard let image = await MemoryPhotoLoader.image(id, size: CGSize(width: 1200, height: 1400)) else { return }
+        coverImage = image
+        coverID = id
     }
 
     /// Picks a real photo of each wonder on this trip. Runs one wonder at a time rather than in
@@ -658,51 +701,6 @@ struct TripDetailView: View {
         if let cached = appVM.cachedInsights(for: trip) { insights = cached }
         guard appVM.insightsEnabled else { return }
         insights = await appVM.computeInsights(for: trip)
-    }
-
-    private func loadImage(id: String, target: CGSize) async -> UIImage? {
-        await withCheckedContinuation { continuation in
-            guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject
-            else { continuation.resume(returning: nil); return }
-            let options = PHImageRequestOptions()
-            options.deliveryMode = .highQualityFormat
-            options.isNetworkAccessAllowed = true
-            options.isSynchronous = false
-            options.resizeMode = .exact
-            var resumed = false
-            PHImageManager.default().requestImage(
-                for: asset, targetSize: target, contentMode: .aspectFill, options: options
-            ) { img, info in
-                let degraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
-                guard !degraded, !resumed else { return }
-                resumed = true
-                continuation.resume(returning: img)
-            }
-        }
-    }
-
-    private func dateLabel(_ date: Date) -> String {
-        let fmt = DateFormatter()
-        fmt.dateFormat = "MMM d, yyyy"
-        return fmt.string(from: date)
-    }
-}
-
-// MARK: - Stop photos
-
-/// The photos taken at one itinerary stop, reusing the shared photo grid.
-private struct StopPhotosView: View {
-    let stop: Trip.TripStop
-
-    var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
-                PhotoGridSection(title: "Photos", photoIDs: stop.photoIDs, limit: 300)
-            }
-            .padding(.bottom, 8)
-        }
-        .navigationTitle(stop.name)
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

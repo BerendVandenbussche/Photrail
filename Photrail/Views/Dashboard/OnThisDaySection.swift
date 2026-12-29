@@ -9,7 +9,7 @@ struct OnThisDaySection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "On This Day", systemImage: "clock.arrow.circlepath")
+            SectionHeader(title: "On This Day")
                 .padding(.horizontal, 20)
 
             if memories.count == 1, let memory = memories.first {

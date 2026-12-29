@@ -11,10 +11,13 @@ actor PhotoCurator {
     /// Returns the top `limit` photo IDs from `candidateIDs`, best first, while
     /// spreading the picks out in time so near-duplicates from the same moment
     /// don't all appear together.
+    /// - Parameter startingWith: photos that are in no matter what. They come first, count
+    ///   towards `limit`, and the others keep their distance from them.
     func bestPhotos(candidateIDs: [String],
                     category: TravelCategory?,
                     limit: Int = 6,
-                    minSpacing: TimeInterval = 12 * 3600) async -> [String] {
+                    minSpacing: TimeInterval = 12 * 3600,
+                    startingWith: [String] = []) async -> [String] {
         guard !candidateIDs.isEmpty else { return [] }
         let assets = fetchAssets(candidateIDs)
 
@@ -38,6 +41,12 @@ actor PhotoCurator {
 
         // Greedy: take the best photo that's at least `minSpacing` from everything chosen.
         var chosen: [(id: String, date: Date)] = []
+        if !startingWith.isEmpty {
+            // Photos come back from the library in its own order, so put them back in ours.
+            let dates = Dictionary(fetchAssets(startingWith).map { ($0.localIdentifier, $0.creationDate ?? .distantPast) },
+                                   uniquingKeysWith: { first, _ in first })
+            chosen = startingWith.compactMap { id in dates[id].map { (id: id, date: $0) } }
+        }
         for candidate in ranked {
             guard chosen.count < limit else { break }
             if chosen.allSatisfy({ abs($0.date.timeIntervalSince(candidate.date)) >= minSpacing }) {

@@ -1,37 +1,44 @@
 import Foundation
 import CoreLocation
+import MapKit
 
-/// Turns the scattered points you've been photographed at into a handful of closed
-/// regions — so the map can shade "the parts of a country I actually saw" instead of
-/// stacking one translucent circle per city (which reads as a heatmap rather than a
-/// territory).
+/// Turns the places you've been photographed at into the parts of a country you've seen, so
+/// the map can shade territory instead of stacking one circle per city.
 ///
-/// The pipeline is: group by country → cluster nearby points → convex hull per cluster →
-/// push the hull outward for breathing room → clip it to the country's real borders, so
-/// the shaded area stops at coastlines and frontiers instead of spilling into the sea or
-/// the country next door.
+/// Every place fills the area it lies in (`OfflineRegions`): one of the country's own regions,
+/// or a part of it when the region is very large. Visited parts of the same region are joined
+/// into one shape; the borders between regions stay visible.
 enum VisitedRegionBuilder {
 
-    /// One visited area. Usually a single shape, but clipping to a country's borders can
-    /// break it into several pieces — a mainland plus the islands off it — which are still
-    /// *one* region: one trip, one colour, one flag.
-    struct Region: Identifiable, Sendable {
-        let id: String
-        /// The shapes to draw. Each is a closed ring ready for `MapPolygon`.
-        let polygons: [[CLLocationCoordinate2D]]
-        /// Where the cluster sits, before clipping — used to build a stable id.
-        let center: CLLocationCoordinate2D
-        /// The country this region belongs to, so the map can label it.
-        let countryCode: String
-        /// Where to put that label: the middle of this drawn shape, which after clipping
-        /// can be far from the cluster's centre (e.g. a region trimmed to one coastline).
-        let labelCoordinate: CLLocationCoordinate2D
-        /// Rough size of the drawn shape in degrees — lets the map hide labels on slivers
-        /// too small to hold one.
-        let extentDegrees: Double
+    typealias Vertex = OfflineRegions.Vertex
+    typealias Area = OfflineRegions.Area
 
-        // Colour comes from `CountryPalette.color(for: countryCode)` — keyed on the country
-        // so every region of the same country shares one colour, on the map and the poster.
+    /// A closed outline ready to draw, with the holes in it (a city that is its own region).
+    struct Shape: Sendable {
+        let outer: [CLLocationCoordinate2D]
+        let holes: [[CLLocationCoordinate2D]]
+
+        var mapPolygon: MKPolygon {
+            MKPolygon(coordinates: outer, count: outer.count,
+                      interiorPolygons: holes.map { MKPolygon(coordinates: $0, count: $0.count) })
+        }
+    }
+
+    /// The visited part of one region: a mainland plus the islands off it are still one region.
+    struct Region: Identifiable, Sendable {
+        /// Country and region number: stable across rebuilds, so SwiftUI keeps its identity.
+        let id: String
+        /// The region's number within its country, as in `OfflineRegions`.
+        let number: Int
+        /// The country this region belongs to. Its colour comes from `CountryPalette`, so all
+        /// regions of a country share one.
+        let countryCode: String
+        let shapes: [Shape]
+        /// Which of the places it was built from lie in it, as indices into them.
+        let placeIndices: [Int]
+        /// Where to put the country's flag. Only on the largest region of each group of nearby
+        /// ones, so neighbouring provinces don't each get a flag; nil on the others.
+        var labelCoordinate: CLLocationCoordinate2D?
     }
 
     /// A visited place, tagged with the country it belongs to.
@@ -40,357 +47,298 @@ enum VisitedRegionBuilder {
         let countryCode: String
     }
 
-    /// Build the regions for a set of visited places.
-    /// - Parameters:
-    ///   - places: visited places (city coordinates + their country).
-    ///   - borderRings: outer border ring(s) per ISO country code — mainland plus islands.
-    ///     A country missing here is drawn unclipped.
-    ///   - linkDistanceKm: places closer than this join the same region.
-    ///   - paddingKm: how far the outline sits beyond the outermost points.
-    ///   - mergeGapKm: regions whose *padded outlines* end up closer than this are merged
-    ///     into one. Without this, two clusters can sit just past `linkDistanceKm` apart
-    ///     yet render as near-touching shapes once padding is applied, which looks like a
-    ///     seam rather than two territories.
-    static func regions(from places: [Place],
-                        borderRings: [String: [[CLLocationCoordinate2D]]] = [:],
-                        linkDistanceKm: Double = 250,
-                        paddingKm: Double = 60,
-                        mergeGapKm: Double = 100) -> [Region] {
-        // Cluster within a country, never across one: a region that spanned a border
-        // couldn't be clipped to either country's shape.
-        let byCountry = Dictionary(grouping: places, by: \.countryCode)
+    /// How much of one country was seen.
+    struct Coverage: Sendable {
+        let regions: [Region]
+        /// The visited areas' part of the country's land, 0…1.
+        ///
+        /// This is *the* coverage number: the Places grid's bar and the country page's readout
+        /// both come from here, so they cannot drift apart.
+        let share: Double
+        /// Regions with at least one visited place, and how many the country has.
+        let visitedRegionCount: Int
+        let regionCount: Int
+    }
 
-        return byCountry.flatMap { code, countryPlaces -> [Region] in
-            let points = countryPlaces.map(\.coordinate)
-            var clusters = cluster(points, linkDistanceKm: linkDistanceKm)
-            clusters = mergeNearby(clusters, paddingKm: paddingKm, mergeGapKm: mergeGapKm)
+    // MARK: - Building
 
-            return clusters.flatMap { cluster -> [Region] in
-                let outline = hull(cluster)
-                guard !outline.isEmpty, let center = centroid(of: cluster) else { return [] }
-                let padded = expand(outline, byKm: paddingKm)
-                guard padded.count >= 3 else { return [] }
+    /// The visited regions of every country in `places`. `areas` holds each country's areas
+    /// (`OfflineRegions.areas(for:)`); countries missing there are left out.
+    static func regions(from places: [Place], areas: [String: [Area]]) -> [Region] {
+        Dictionary(grouping: places, by: \.countryCode)
+            .sorted { $0.key < $1.key }
+            .flatMap { code, places in
+                coverage(of: code, coordinates: places.map(\.coordinate), areas: areas[code] ?? [])?.regions ?? []
+            }
+    }
 
-                // Clip the (convex) padded hull against each of the country's landmasses.
-                // One cluster can yield several shapes — e.g. a coastal trip covering both
-                // the mainland and an offshore island.
-                let rings = borderRings[code] ?? []
-                let shapes: [[CLLocationCoordinate2D]]
-                if rings.isEmpty {
-                    shapes = [padded]
+    /// What `coordinates` cover of one country, or nil when its areas are unknown.
+    static func coverage(of code: String, coordinates: [CLLocationCoordinate2D],
+                         areas: [Area]) -> Coverage? {
+        let total = areas.reduce(0) { $0 + areaKm2(of: $1.rings) }
+        guard total > 0 else { return nil }
+
+        let boxes = areas.map { Box($0.rings) }
+        let located = coordinates.map { areaIndex(at: $0, areas: areas, boxes: boxes) }
+        let visited = Set(located.compactMap { $0 })
+        var placesByRegion: [Int: [Int]] = [:]
+        for (place, area) in located.enumerated() {
+            if let area { placesByRegion[areas[area].region, default: []].append(place) }
+        }
+        let byRegion = Dictionary(grouping: visited.sorted().map { areas[$0] }, by: \.region)
+
+        var built: [(region: Region, label: Label)] = byRegion.sorted { $0.key < $1.key }.compactMap { number, parts -> (region: Region, label: Label)? in
+            let rings = joined(parts)
+            guard let label = makeLabel(for: rings) else { return nil }
+            return (Region(id: "\(code)-\(number)", number: number, countryCode: code, shapes: shapes(from: rings),
+                           placeIndices: placesByRegion[number] ?? []), label)
+        }
+        for index in labelledIndices(built.map(\.label)) {
+            built[index].region.labelCoordinate = built[index].label.coordinate
+        }
+        let seen = visited.reduce(0) { $0 + areaKm2(of: areas[$1].rings) }
+        return Coverage(regions: built.map(\.region), share: min(1, seen / total),
+                        visitedRegionCount: byRegion.count, regionCount: Set(areas.map(\.region)).count)
+    }
+
+    /// The outlines of all of a country's regions, to draw the visited ones on.
+    static func outlines(of areas: [Area]) -> [Shape] {
+        Dictionary(grouping: areas, by: \.region)
+            .sorted { $0.key < $1.key }
+            .flatMap { shapes(from: joined($0.value)) }
+    }
+
+    // MARK: - Finding the area of a place
+
+    private struct Box {
+        var minX = Double.infinity, maxX = -Double.infinity
+        var minY = Double.infinity, maxY = -Double.infinity
+
+        init(_ rings: [[Vertex]]) {
+            for vertex in rings.joined() {
+                minX = min(minX, Double(vertex.x)); maxX = max(maxX, Double(vertex.x))
+                minY = min(minY, Double(vertex.y)); maxY = max(maxY, Double(vertex.y))
+            }
+        }
+
+        func contains(_ x: Double, _ y: Double) -> Bool {
+            x >= minX && x <= maxX && y >= minY && y <= maxY
+        }
+    }
+
+    /// The area a place lies in. Borders are simplified, so a place on a coast can fall just
+    /// outside all of them; it then belongs to the nearest.
+    private static func areaIndex(at coordinate: CLLocationCoordinate2D, areas: [Area], boxes: [Box]) -> Int? {
+        let x = coordinate.longitude * unitsPerDegree, y = coordinate.latitude * unitsPerDegree
+        if let inside = areas.indices.first(where: { boxes[$0].contains(x, y) && contains(areas[$0].rings, x, y) }) {
+            return inside
+        }
+        let lonScale = cos(coordinate.latitude * .pi / 180)
+        var best: (index: Int, distance: Double)?
+        for (index, area) in areas.enumerated() {
+            for ring in area.rings {
+                let distance = squaredDistance(fromX: x, y: y, to: ring, lonScale: lonScale)
+                if distance < best?.distance ?? .infinity { best = (index, distance) }
+            }
+        }
+        return best?.index
+    }
+
+    /// Even-odd ray casting across all rings, so a point in a hole is outside.
+    private static func contains(_ rings: [[Vertex]], _ x: Double, _ y: Double) -> Bool {
+        var inside = false
+        for ring in rings {
+            guard var previous = ring.last else { continue }
+            for vertex in ring {
+                let y1 = Double(previous.y), y2 = Double(vertex.y)
+                if (y1 > y) != (y2 > y) {
+                    let x1 = Double(previous.x), x2 = Double(vertex.x)
+                    if x < (x2 - x1) * (y - y1) / (y2 - y1) + x1 { inside.toggle() }
+                }
+                previous = vertex
+            }
+        }
+        return inside
+    }
+
+    private static func squaredDistance(fromX x: Double, y: Double, to ring: [Vertex], lonScale: Double) -> Double {
+        guard let last = ring.last else { return .infinity }
+        var best = Double.infinity
+        var ax = (Double(last.x) - x) * lonScale, ay = Double(last.y) - y
+        for vertex in ring {
+            let bx = (Double(vertex.x) - x) * lonScale, by = Double(vertex.y) - y
+            let dx = bx - ax, dy = by - ay
+            let length = dx * dx + dy * dy
+            let t = length > 0 ? max(0, min(1, -(ax * dx + ay * dy) / length)) : 0
+            let px = ax + t * dx, py = ay + t * dy
+            best = min(best, px * px + py * py)
+            ax = bx
+            ay = by
+        }
+        return best
+    }
+
+    // MARK: - Joining areas
+
+    private struct Edge: Hashable {
+        let from, to: Vertex
+    }
+
+    /// The rings around several areas of one region. Neighbours share their border point for
+    /// point in opposite directions, so those edges cancel out and what's left is the outline.
+    static func joined(_ areas: [Area]) -> [[Vertex]] {
+        guard areas.count > 1 else { return areas.first?.rings ?? [] }
+        var edges: [Edge: Int] = [:]
+        for ring in areas.lazy.flatMap(\.rings) {
+            guard var previous = ring.last else { continue }
+            for vertex in ring {
+                let opposite = Edge(from: vertex, to: previous)
+                if let count = edges[opposite] {
+                    edges[opposite] = count > 1 ? count - 1 : nil
                 } else {
-                    let clipped = rings.compactMap { ring -> [CLLocationCoordinate2D]? in
-                        let piece = clip(subject: ring, toConvex: padded)
-                        return piece.count >= 3 ? piece : nil
-                    }
-                    // If the hull somehow misses every landmass (bad data, tiny island),
-                    // fall back to the unclipped shape rather than dropping the region.
-                    shapes = clipped.isEmpty ? [padded] : clipped
+                    edges[Edge(from: previous, to: vertex), default: 0] += 1
                 }
-
-                // Label on the biggest piece — an island fragment shouldn't get the flag
-                // while the mainland goes unlabelled.
-                guard let main = shapes.max(by: { areaKm2(of: $0) < areaKm2(of: $1) }),
-                      let label = centroid(of: main) else { return [] }
-                let lats = main.map(\.latitude), lons = main.map(\.longitude)
-                let extent = max((lats.max() ?? 0) - (lats.min() ?? 0),
-                                 (lons.max() ?? 0) - (lons.min() ?? 0))
-
-                // Position-based id: stable across rebuilds, so SwiftUI keeps each
-                // region's identity (and colour) instead of reshuffling them.
-                return [Region(id: String(format: "%@-%.2f-%.2f",
-                                          code, center.latitude, center.longitude),
-                               polygons: shapes,
-                               center: center,
-                               countryCode: code,
-                               labelCoordinate: label,
-                               extentDegrees: extent)]
+                previous = vertex
             }
         }
-    }
 
-    // MARK: - Area
-
-    /// What share of a country these regions cover, 0…1, or nil when the country's outline
-    /// is unknown. Regions within a country are kept apart by the merge pass, so summing
-    /// them doesn't double-count overlapping shapes.
-    ///
-    /// This is *the* coverage number: the Places grid's bar and the country page's readout
-    /// both come through here, so they cannot drift apart.
-    static func coverageShare(of regions: [Region],
-                              countryRings: [[CLLocationCoordinate2D]]) -> Double? {
-        let countryArea = countryRings.reduce(0) { $0 + areaKm2(of: $1) }
-        guard countryArea > 0 else { return nil }
-        let visitedArea = regions.reduce(0.0) { total, region in
-            total + region.polygons.reduce(0) { $0 + areaKm2(of: $1) }
+        var next: [Vertex: [Vertex]] = [:]
+        for (edge, count) in edges {
+            next[edge.from, default: []].append(contentsOf: repeatElement(edge.to, count: count))
         }
-        return min(1, visitedArea / countryArea)
-    }
-
-    /// Approximate area of a closed ring in km². Uses the shoelace formula with longitude
-    /// scaled by cos(latitude), which is accurate enough for comparing a visited region to
-    /// the country containing it (both shrink by the same factor).
-    static func areaKm2(of ring: [CLLocationCoordinate2D]) -> Double {
-        guard ring.count >= 3 else { return 0 }
-        let meanLat = ring.map(\.latitude).reduce(0, +) / Double(ring.count)
-        let lonScale = cos(meanLat * .pi / 180)
-        let kmPerDegreeLat = 110.574
-        let kmPerDegreeLon = 111.320 * lonScale
-
-        var sum = 0.0
-        var j = ring.count - 1
-        for i in 0..<ring.count {
-            let xi = ring[i].longitude * kmPerDegreeLon, yi = ring[i].latitude * kmPerDegreeLat
-            let xj = ring[j].longitude * kmPerDegreeLon, yj = ring[j].latitude * kmPerDegreeLat
-            sum += (xj * yi) - (xi * yj)
-            j = i
-        }
-        return abs(sum) / 2
-    }
-
-    // MARK: - Clipping
-
-    /// Sutherland–Hodgman polygon clipping: returns the part of `subject` that lies inside
-    /// the **convex** polygon `clipPolygon`. Our padded hulls are convex by construction,
-    /// which is exactly the case this algorithm requires — so we clip the country's border
-    /// (arbitrarily shaped) against the hull, giving the visited slice of that country.
-    private static func clip(subject: [CLLocationCoordinate2D],
-                             toConvex clipPolygon: [CLLocationCoordinate2D]) -> [CLLocationCoordinate2D] {
-        guard subject.count >= 3, clipPolygon.count >= 3 else { return [] }
-
-        // Orient the clip polygon counter-clockwise so "inside" is consistently to the left
-        // of each edge.
-        let clipper = signedArea(clipPolygon) < 0 ? clipPolygon.reversed().map { $0 } : clipPolygon
-
-        var output = subject
-        var i = clipper.count - 1
-        for j in 0..<clipper.count {
-            guard !output.isEmpty else { return [] }
-            let edgeStart = clipper[i], edgeEnd = clipper[j]
-            i = j
-
-            let input = output
-            output = []
-            var previous = input[input.count - 1]
-            var previousInside = isLeft(previous, edgeStart, edgeEnd) >= 0
-
-            for current in input {
-                let currentInside = isLeft(current, edgeStart, edgeEnd) >= 0
-                if currentInside {
-                    if !previousInside,
-                       let x = intersection(previous, current, edgeStart, edgeEnd) {
-                        output.append(x)
-                    }
-                    output.append(current)
-                } else if previousInside,
-                          let x = intersection(previous, current, edgeStart, edgeEnd) {
-                    output.append(x)
-                }
-                previous = current
-                previousInside = currentInside
-            }
-        }
-        return output
-    }
-
-    /// > 0 when `point` is left of the directed edge a→b.
-    private static func isLeft(_ point: CLLocationCoordinate2D,
-                               _ a: CLLocationCoordinate2D,
-                               _ b: CLLocationCoordinate2D) -> Double {
-        (b.longitude - a.longitude) * (point.latitude - a.latitude)
-            - (b.latitude - a.latitude) * (point.longitude - a.longitude)
-    }
-
-    /// Where segment p→q crosses the infinite line a→b. Nil when they're parallel.
-    private static func intersection(_ p: CLLocationCoordinate2D, _ q: CLLocationCoordinate2D,
-                                     _ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D)
-        -> CLLocationCoordinate2D? {
-        let dxSegment = q.longitude - p.longitude, dySegment = q.latitude - p.latitude
-        let dxEdge = b.longitude - a.longitude, dyEdge = b.latitude - a.latitude
-        let denominator = dxSegment * dyEdge - dySegment * dxEdge
-        guard abs(denominator) > 1e-12 else { return nil }
-        let t = ((a.longitude - p.longitude) * dyEdge - (a.latitude - p.latitude) * dxEdge) / denominator
-        return CLLocationCoordinate2D(latitude: p.latitude + t * dySegment,
-                                      longitude: p.longitude + t * dxSegment)
-    }
-
-    /// Shoelace signed area — used only to detect winding direction.
-    private static func signedArea(_ ring: [CLLocationCoordinate2D]) -> Double {
-        var sum = 0.0
-        var j = ring.count - 1
-        for i in 0..<ring.count {
-            sum += (ring[j].longitude * ring[i].latitude) - (ring[i].longitude * ring[j].latitude)
-            j = i
-        }
-        return sum / 2
-    }
-
-    // MARK: - Clustering
-
-    /// Single-linkage clustering: a point joins a cluster if it's within `linkDistanceKm`
-    /// of any member, so a chain of towns along a route becomes one region.
-    private static func cluster(_ points: [CLLocationCoordinate2D],
-                                linkDistanceKm: Double) -> [[CLLocationCoordinate2D]] {
-        var remaining = points
-        var clusters: [[CLLocationCoordinate2D]] = []
-
-        while let seed = remaining.popLast() {
-            var current = [seed]
-            var grew = true
-            while grew {
-                grew = false
-                var stillRemaining: [CLLocationCoordinate2D] = []
-                for candidate in remaining {
-                    let near = current.contains { distanceKm($0, candidate) <= linkDistanceKm }
-                    if near {
-                        current.append(candidate)
-                        grew = true
+        var rings: [[Vertex]] = []
+        for start in Array(next.keys) {
+            while next[start]?.isEmpty == false {
+                var path = [start]
+                var position = [start: 0]
+                var here = start
+                while let to = next[here]?.popLast() {
+                    here = to
+                    if let first = position[to] {
+                        // A ring closes: take it off the path and go on from where it closed.
+                        let ring = Array(path[first...])
+                        if ring.count >= 3 { rings.append(ring) }
+                        for vertex in ring.dropFirst() { position[vertex] = nil }
+                        path.removeSubrange((first + 1)...)
                     } else {
-                        stillRemaining.append(candidate)
+                        position[to] = path.count
+                        path.append(to)
                     }
                 }
-                remaining = stillRemaining
             }
-            clusters.append(current)
         }
-        return clusters
+        return rings
     }
 
-    /// Fold together clusters whose finished (padded) outlines would sit within
-    /// `mergeGapKm` of each other. Each cluster grows by roughly `paddingKm` in every
-    /// direction, so the visible gap is the point-to-point distance minus both paddings.
-    ///
-    /// Runs until nothing more merges, so a chain of near-misses collapses into a single
-    /// region rather than only merging pairwise once.
-    private static func mergeNearby(_ clusters: [[CLLocationCoordinate2D]],
-                                    paddingKm: Double,
-                                    mergeGapKm: Double) -> [[CLLocationCoordinate2D]] {
-        var result = clusters
-        var merged = true
-        while merged {
-            merged = false
-            outer: for i in 0..<result.count {
-                for j in (i + 1)..<result.count {
-                    let gap = minDistanceKm(result[i], result[j]) - 2 * paddingKm
-                    if gap <= mergeGapKm {
-                        result[i].append(contentsOf: result[j])
-                        result.remove(at: j)
-                        merged = true
-                        break outer
-                    }
+    /// Outer rings with the holes that lie in them.
+    private static func shapes(from rings: [[Vertex]]) -> [Shape] {
+        let outers = rings.filter { signedAreaKm2($0) > 0 }
+        var holes = Array(repeating: [[Vertex]](), count: outers.count)
+        for hole in rings where signedAreaKm2(hole) < 0 {
+            // By most of its points, as a hole can touch the outline.
+            let owner = outers.indices.first { index in
+                let inside = hole.filter { contains([outers[index]], Double($0.x), Double($0.y)) }.count
+                return inside * 2 > hole.count
+            }
+            if let owner { holes[owner].append(hole) }
+        }
+        return zip(outers, holes).map { outer, holes in
+            Shape(outer: outer.map(coordinate), holes: holes.map { $0.map(coordinate) })
+        }
+    }
+
+    // MARK: - Labels
+
+    private struct Label {
+        let coordinate: CLLocationCoordinate2D
+        let areaKm2: Double
+        /// Size of the largest shape in degrees.
+        let extent: Double
+    }
+
+    /// Below this many degrees a shape is a sliver that a flag would cover entirely.
+    private static let minLabelExtent = 0.15
+    /// Regions with their middles closer than this share one flag.
+    private static let labelGroupKm = 250.0
+
+    /// In the middle of the largest shape, so an island doesn't get the flag.
+    private static func makeLabel(for rings: [[Vertex]]) -> Label? {
+        guard let main = rings.max(by: { signedAreaKm2($0) < signedAreaKm2($1) }), let origin = main.first else { return nil }
+        // Relative to the first point, which keeps the numbers small.
+        var area = 0.0, x = 0.0, y = 0.0
+        var previous = main[main.count - 1]
+        for vertex in main {
+            let ax = Double(previous.x - origin.x), ay = Double(previous.y - origin.y)
+            let bx = Double(vertex.x - origin.x), by = Double(vertex.y - origin.y)
+            let cross = ax * by - bx * ay
+            area += cross
+            x += (ax + bx) * cross
+            y += (ay + by) * cross
+            previous = vertex
+        }
+        guard area > 0 else { return nil }
+        let box = Box([main])
+        return Label(coordinate: CLLocationCoordinate2D(
+                        latitude: (Double(origin.y) + y / (3 * area)) / unitsPerDegree,
+                        longitude: (Double(origin.x) + x / (3 * area)) / unitsPerDegree),
+                     areaKm2: signedAreaKm2(main),
+                     extent: max(box.maxX - box.minX, box.maxY - box.minY) / unitsPerDegree)
+    }
+
+    /// The largest of each group of nearby regions.
+    private static func labelledIndices(_ labels: [Label]) -> [Int] {
+        var remaining = Set(labels.indices)
+        var result: [Int] = []
+        while let seed = remaining.min() {
+            remaining.remove(seed)
+            var group = [seed]
+            var next = 0
+            while next < group.count {
+                let near = remaining.filter {
+                    distanceKm(labels[$0].coordinate, labels[group[next]].coordinate) <= labelGroupKm
                 }
+                remaining.subtract(near)
+                group += near
+                next += 1
+            }
+            if let largest = group.max(by: { (labels[$0].areaKm2, $0) < (labels[$1].areaKm2, $1) }),
+               labels[largest].extent >= minLabelExtent {
+                result.append(largest)
             }
         }
         return result
     }
 
-    /// Closest distance between any two points of the two clusters.
-    private static func minDistanceKm(_ a: [CLLocationCoordinate2D],
-                                      _ b: [CLLocationCoordinate2D]) -> Double {
-        var best = Double.greatestFiniteMagnitude
-        for p in a {
-            for q in b {
-                best = min(best, distanceKm(p, q))
-            }
-        }
-        return best
-    }
-
-    // MARK: - Hull
-
-    /// Convex hull (Andrew's monotone chain). Returns the points unchanged when there are
-    /// fewer than three — `expand` gives those an area.
-    private static func hull(_ points: [CLLocationCoordinate2D]) -> [CLLocationCoordinate2D] {
-        guard points.count >= 3 else { return points }
-        let sorted = points.sorted {
-            $0.longitude == $1.longitude ? $0.latitude < $1.latitude : $0.longitude < $1.longitude
-        }
-
-        func cross(_ o: CLLocationCoordinate2D, _ a: CLLocationCoordinate2D,
-                   _ b: CLLocationCoordinate2D) -> Double {
-            (a.longitude - o.longitude) * (b.latitude - o.latitude)
-                - (a.latitude - o.latitude) * (b.longitude - o.longitude)
-        }
-
-        var lower: [CLLocationCoordinate2D] = []
-        for p in sorted {
-            while lower.count >= 2, cross(lower[lower.count - 2], lower[lower.count - 1], p) <= 0 {
-                lower.removeLast()
-            }
-            lower.append(p)
-        }
-        var upper: [CLLocationCoordinate2D] = []
-        for p in sorted.reversed() {
-            while upper.count >= 2, cross(upper[upper.count - 2], upper[upper.count - 1], p) <= 0 {
-                upper.removeLast()
-            }
-            upper.append(p)
-        }
-        lower.removeLast()
-        upper.removeLast()
-        let combined = lower + upper
-        return combined.count >= 3 ? combined : points
-    }
-
-    // MARK: - Padding
-
-    /// Grow an outline outward from its centroid by roughly `paddingKm`. Clusters of one or
-    /// two points have no area of their own, so they're replaced by a rounded blob centred
-    /// on the cluster — the polygon equivalent of the old circle, but merged with its
-    /// neighbours rather than stacked on them.
-    private static func expand(_ outline: [CLLocationCoordinate2D],
-                               byKm paddingKm: Double) -> [CLLocationCoordinate2D] {
-        guard let centroid = centroid(of: outline) else { return [] }
-
-        if outline.count < 3 {
-            // Radius covers the spread of the points plus the padding.
-            let spread = outline.map { distanceKm(centroid, $0) }.max() ?? 0
-            return circle(around: centroid, radiusKm: spread + paddingKm)
-        }
-
-        let latPad = paddingKm / 111.0
-        return outline.map { point in
-            let dLat = point.latitude - centroid.latitude
-            let dLon = point.longitude - centroid.longitude
-            let length = max(sqrt(dLat * dLat + dLon * dLon), 0.0001)
-            let lonScale = max(cos(centroid.latitude * .pi / 180), 0.15)
-            return CLLocationCoordinate2D(
-                latitude: clampLat(point.latitude + (dLat / length) * latPad),
-                longitude: point.longitude + (dLon / length) * (latPad / lonScale)
-            )
-        }
-    }
-
-    /// A smooth ring approximating a circle, used for clusters too small to have a hull.
-    private static func circle(around center: CLLocationCoordinate2D,
-                               radiusKm: Double,
-                               segments: Int = 24) -> [CLLocationCoordinate2D] {
-        let latRadius = radiusKm / 111.0
-        let lonScale = max(cos(center.latitude * .pi / 180), 0.15)
-        return (0..<segments).map { i in
-            let angle = 2 * Double.pi * Double(i) / Double(segments)
-            return CLLocationCoordinate2D(
-                latitude: clampLat(center.latitude + latRadius * sin(angle)),
-                longitude: center.longitude + (latRadius / lonScale) * cos(angle)
-            )
-        }
-    }
-
     // MARK: - Geometry helpers
 
-    private static func centroid(of points: [CLLocationCoordinate2D]) -> CLLocationCoordinate2D? {
-        guard !points.isEmpty else { return nil }
-        let count = Double(points.count)
-        return CLLocationCoordinate2D(
-            latitude: points.map(\.latitude).reduce(0, +) / count,
-            longitude: points.map(\.longitude).reduce(0, +) / count
-        )
+    private static let unitsPerDegree = 1000.0
+
+    private static func coordinate(_ vertex: Vertex) -> CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: Double(vertex.y) / unitsPerDegree,
+                               longitude: Double(vertex.x) / unitsPerDegree)
+    }
+
+    /// The area inside a set of rings: holes run the other way, so they count as negative.
+    static func areaKm2(of rings: [[Vertex]]) -> Double {
+        rings.reduce(0) { $0 + signedAreaKm2($1) }
+    }
+
+    /// Shoelace formula with longitude scaled by cos(latitude): accurate enough to compare
+    /// areas within one country. Positive for counter-clockwise rings.
+    private static func signedAreaKm2(_ ring: [Vertex]) -> Double {
+        guard ring.count >= 3 else { return 0 }
+        let meanLat = ring.reduce(0) { $0 + Double($1.y) } / Double(ring.count) / unitsPerDegree
+        var sum = 0.0
+        var previous = ring[ring.count - 1]
+        for vertex in ring {
+            sum += Double(previous.x) * Double(vertex.y) - Double(vertex.x) * Double(previous.y)
+            previous = vertex
+        }
+        return sum / 2 * (110.574 / unitsPerDegree) * (111.320 / unitsPerDegree) * cos(meanLat * .pi / 180)
     }
 
     private static func distanceKm(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
         CLLocation(latitude: a.latitude, longitude: a.longitude)
             .distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude)) / 1000
     }
-
-    private static func clampLat(_ value: Double) -> Double { min(85, max(-85, value)) }
 }

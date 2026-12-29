@@ -1,5 +1,6 @@
 import XCTest
 import CoreLocation
+import UIKit
 @testable import Photrail
 
 /// The date logic behind upcoming trips: countdowns, underway/over across midnight, the
@@ -141,6 +142,28 @@ final class PlannedTripTests: XCTestCase {
         XCTAssertEqual(again.stays.map(\.countryCode), ["JP"])
     }
 
+    func testTransportIsSavedWithThePlanAndUnknownModesAreSkipped() throws {
+        var p = twoCountryPlan()
+        XCTAssertNil(try JSONDecoder().decode(PlannedTrip.self, from: JSONEncoder().encode(p)).transport)
+        // Cleared by the user is not the same as never picked.
+        p.transport = []
+        XCTAssertEqual(try JSONDecoder().decode(PlannedTrip.self, from: JSONEncoder().encode(p)).transport, [])
+        p.transport = [.car, .boat]
+        XCTAssertEqual(try JSONDecoder().decode(PlannedTrip.self, from: JSONEncoder().encode(p)).transport, [.car, .boat])
+
+        let newer = #"{"id":"p","countryCode":"JP","startDate":0,"endDate":86400,"transport":["car","rocket"]}"#
+        XCTAssertEqual(try JSONDecoder().decode(PlannedTrip.self, from: Data(newer.utf8)).transport, [.car])
+    }
+
+    func testFlightsImplyPlaneInThePlansTransport() {
+        var p = twoCountryPlan()
+        XCTAssertEqual(p.transportModes, [])
+        p.flights = [.init(from: "BRU", to: "LIM")]
+        XCTAssertEqual(p.transportModes, [.plane])
+        p.transport = [.boat]
+        XCTAssertEqual(p.transportModes, [.boat, .plane])
+    }
+
     func testFlightsSortByDateWithUndatedLast() {
         let flights: [PlannedTrip.Flight] = [
             .init(id: "undated", from: "LIM", to: "GRU"),
@@ -156,5 +179,56 @@ final class PlannedTripTests: XCTestCase {
         XCTAssertEqual(suggestions.map(\.kind), [.outbound, .between(from: "PE", to: "BR"), .home])
         XCTAssertEqual(suggestions.map { calendar.startOfDay(for: $0.date) },
                        [date(2026, 11, 29), date(2026, 12, 6), date(2026, 12, 14)].map(calendar.startOfDay(for:)))
+    }
+
+    // MARK: - Cover
+
+    private func country(_ code: String, photos: [String]) -> CountryStat {
+        CountryStat(id: code, name: code, flag: "", photoCount: photos.count, cities: [],
+                    firstVisit: date(2025, 1, 1), lastVisit: date(2025, 1, 1), photoIDs: photos)
+    }
+
+    func testAPlanBorrowsTheFirstCountryOnItsRouteWithPhotos() {
+        let route = PlannedTrip(id: "p", name: nil, stays: [
+            .init(countryCode: "PE", startDate: date(2026, 3, 1), endDate: date(2026, 3, 4)),
+            .init(countryCode: "BR", startDate: date(2026, 3, 4), endDate: date(2026, 3, 8)),
+            .init(countryCode: "AR", startDate: date(2026, 3, 8), endDate: date(2026, 3, 12)),
+        ], calendar: calendar)
+        // Peru was added by hand, so it has no photos.
+        let visited = [country("AR", photos: ["a"]), country("PE", photos: []), country("BR", photos: ["b"])]
+        XCTAssertEqual(CountryCoverStore.borrowed(for: route, from: visited)?.id, "BR")
+        XCTAssertNil(CountryCoverStore.borrowed(for: route, from: [country("PE", photos: [])]))
+    }
+
+    func testTheLeadingCountryIsOnlyHomeWhenThereIsNoOther() {
+        let home = country("BE", photos: ["a", "b", "c"])
+        let countries = [home, country("FR", photos: ["d"]), country("IT", photos: ["e", "f"])]
+        XCTAssertEqual(CountryCoverStore.leading(of: countries, home: "BE")?.id, "IT")
+        XCTAssertEqual(CountryCoverStore.leading(of: [home], home: "BE")?.id, "BE")
+    }
+
+    func testAnAddedCoverIsKeptSmallAndGoesWhenRemoved() async throws {
+        let id = "test-\(UUID().uuidString)"
+        defer { PlannedTripCoverStore.remove(for: id) }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let large = UIGraphicsImageRenderer(size: CGSize(width: 3200, height: 1600), format: format).image {
+            UIColor.purple.setFill()
+            $0.fill(CGRect(x: 0, y: 0, width: 3200, height: 1600))
+        }
+        let picked = try XCTUnwrap(large.pngData())
+        let prepared = await PlannedTripCoverStore.prepare(picked)
+        try PlannedTripCoverStore.save(try XCTUnwrap(prepared), for: id)
+        XCTAssertTrue(PlannedTripCoverStore.hasCover(for: id))
+        let image = await PlannedTripCoverStore.image(for: id, maxPixels: 4000)
+        XCTAssertEqual(image?.size, CGSize(width: 1600, height: 800))
+
+        PlannedTripCoverStore.remove(for: id)
+        XCTAssertFalse(PlannedTripCoverStore.hasCover(for: id))
+    }
+
+    func testAPickedFileThatIsNoImageIsRefused() async {
+        let prepared = await PlannedTripCoverStore.prepare(Data("not a photo".utf8))
+        XCTAssertNil(prepared)
     }
 }

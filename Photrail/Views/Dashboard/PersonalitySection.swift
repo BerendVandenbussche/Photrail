@@ -12,14 +12,14 @@ struct PersonalitySection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                SectionHeader(title: "Your Travel Personality", systemImage: "person.crop.circle.badge.checkmark")
+                SectionHeader(title: "Your Travel Personality")
                 Text("Tap a style to see what it's based on")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 20)
 
-            VStack(spacing: 10) {
+            VStack(spacing: 14) {
                 ForEach(profile.visibleSlices) { slice in
                     Button { onSelect(slice.category) } label: {
                         PersonalityBar(slice: slice,
@@ -29,6 +29,8 @@ struct PersonalitySection: View {
                     .buttonStyle(.plain)
                 }
             }
+            .padding(AppCard.padding)
+            .card()
             .padding(.horizontal, 20)
         }
     }

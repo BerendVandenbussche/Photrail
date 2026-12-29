@@ -21,7 +21,7 @@ struct WondersSection: View {
         VStack(alignment: .leading, spacing: 12) {
             Button(action: onSeeAll) {
                 HStack {
-                    SectionHeader(title: "World Wonders", systemImage: "star.circle.fill")
+                    SectionHeader(title: "World Wonders")
                     Spacer()
                     Text("\(seenCount) of \(total)")
                         .font(.subheadline.weight(.semibold))

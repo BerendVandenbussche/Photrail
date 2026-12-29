@@ -11,8 +11,8 @@ struct WorldMapView: View {
     // Optional layers. All default to the countries-only look, so existing callers
     // (e.g. the dashboard mini-peek) are unaffected.
     var wonders: [WonderStat] = []
-    /// Prebuilt "visited area" polygons, clipped to country borders. Built by the caller
-    /// (it needs the border data) so this view stays a pure renderer.
+    /// Prebuilt "visited area" polygons, along region borders. Built by the caller
+    /// (it needs the region data) so this view stays a pure renderer.
     var visitedRegions: [VisitedRegionBuilder.Region] = []
     var showCountries: Bool = true
     var showWonders: Bool = false
@@ -27,12 +27,6 @@ struct WorldMapView: View {
     private struct Pulse: Equatable {
         let countryCode: String
         let token = UUID()
-    }
-
-    /// Regions big enough to carry a flag badge. Below roughly half a degree the shape is
-    /// a sliver and the badge would cover it entirely.
-    private var labelledRegions: [VisitedRegionBuilder.Region] {
-        visitedRegions.filter { $0.extentDegrees >= 0.5 }
     }
 
     /// Wonders actually seen, the only ones worth plotting.
@@ -87,26 +81,27 @@ struct WorldMapView: View {
             ForEach(visitedRegions) { region in
                 let tint = CountryPalette.color(for: region.countryCode)
                 // A region can be several shapes (mainland + islands); they share a colour.
-                ForEach(Array(region.polygons.enumerated()), id: \.offset) { _, ring in
-                    MapPolygon(coordinates: ring)
+                ForEach(Array(region.shapes.enumerated()), id: \.offset) { _, shape in
+                    MapPolygon(shape.mapPolygon)
                         .foregroundStyle(tint.opacity(0.25))
                         .stroke(tint.opacity(0.75), lineWidth: 1.5)
                 }
             }
 
-            // Flag badge naming each region, in its own colour. Slivers too small to hold a
-            // label are skipped so the map doesn't get noisy.
-            ForEach(labelledRegions) { region in
-                Annotation("", coordinate: region.labelCoordinate) {
-                    RegionFlag(
-                        flag: CountryCatalog.flag(for: region.countryCode),
-                        tint: CountryPalette.color(for: region.countryCode)
-                    )
-                    .onTapGesture {
-                        selectCountry(code: region.countryCode, at: region.labelCoordinate)
+            // One flag badge per group of nearby regions, in their colour.
+            ForEach(visitedRegions) { region in
+                if let coordinate = region.labelCoordinate {
+                    Annotation("", coordinate: coordinate) {
+                        RegionFlag(
+                            flag: CountryCatalog.flag(for: region.countryCode),
+                            tint: CountryPalette.color(for: region.countryCode)
+                        )
+                        .onTapGesture {
+                            selectCountry(code: region.countryCode, at: coordinate)
+                        }
                     }
+                    .annotationTitles(.hidden)
                 }
-                .annotationTitles(.hidden)
             }
 
             if showCountries {

@@ -1,12 +1,12 @@
 import Foundation
 
 /// A trip the user has planned but not taken yet: one or more countries, each with its own
-/// dates, an optional name and optional flights.
+/// dates, an optional name, and optionally how it's travelled and its flights.
 ///
 /// Deliberately separate from `ManualTrip`: a manual trip is a record of somewhere the user
 /// *has been* and feeds every visited stat, while a plan must never count as visited. It
 /// drives the countdown, the reminders and the calendar before the trip, labels the live
-/// trip during it, and hands its name and flights to the photo trip afterwards (see
+/// trip during it, and hands its name, transport and flights to the photo trip afterwards (see
 /// `AppViewModel.reconcilePlannedTrips()`).
 struct PlannedTrip: Codable, Sendable, Identifiable, Hashable {
     let id: String
@@ -15,6 +15,9 @@ struct PlannedTrip: Codable, Sendable, Identifiable, Hashable {
     private(set) var stays: [Stay]
     /// The flights: one leg per take-off, so a transfer is two legs. Optional.
     var flights: [Flight] = []
+    /// How the user will travel, as picked: nil until they pick, empty once they cleared it.
+    /// Plane is also implied by `flights` (see `transportModes`).
+    var transport: [TripTransport]? = nil
 
     /// Time in one country. Neighbouring stays may share a day (the day you travel on).
     struct Stay: Codable, Sendable, Hashable, Identifiable {
@@ -43,10 +46,11 @@ struct PlannedTrip: Codable, Sendable, Identifiable, Hashable {
     }
 
     init(id: String = UUID().uuidString, name: String?, stays: [Stay], flights: [Flight] = [],
-         calendar: Calendar = .current) {
+         transport: [TripTransport]? = nil, calendar: Calendar = .current) {
         self.id = id
         self.name = name
         self.flights = flights
+        self.transport = transport
         self.stays = []
         setStays(stays, calendar: calendar)
     }
@@ -73,7 +77,7 @@ struct PlannedTrip: Codable, Sendable, Identifiable, Hashable {
     // MARK: - Saved data
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, stays, flights
+        case id, name, stays, flights, transport
         // Plans saved before multi-country support had one country and one date range.
         case countryCode, startDate, endDate
     }
@@ -83,6 +87,9 @@ struct PlannedTrip: Codable, Sendable, Identifiable, Hashable {
         id = try c.decode(String.self, forKey: .id)
         name = try c.decodeIfPresent(String.self, forKey: .name)
         flights = try c.decodeIfPresent([Flight].self, forKey: .flights) ?? []
+        // As strings, so a mode this version doesn't know is skipped instead of losing the plan.
+        transport = try c.decodeIfPresent([String].self, forKey: .transport)?
+            .compactMap(TripTransport.init(rawValue:))
         if let stays = try c.decodeIfPresent([Stay].self, forKey: .stays), !stays.isEmpty {
             self.stays = stays
         } else {
@@ -98,6 +105,7 @@ struct PlannedTrip: Codable, Sendable, Identifiable, Hashable {
         try c.encodeIfPresent(name, forKey: .name)
         try c.encode(stays, forKey: .stays)
         try c.encode(flights, forKey: .flights)
+        try c.encodeIfPresent(transport?.map(\.rawValue), forKey: .transport)
     }
 
     // MARK: - Derived
@@ -128,6 +136,11 @@ struct PlannedTrip: Codable, Sendable, Identifiable, Hashable {
         let names = countryCodes.map(CountryCatalog.name(for:))
         guard names.count > 3 else { return names.joined(separator: ", ") }
         return names.prefix(3).joined(separator: ", ") + " +\(names.count - 3)"
+    }
+
+    /// How the trip will be travelled: what the user picked, plus plane when it has flights.
+    var transportModes: [TripTransport] {
+        TripTransport.modes(chosen: transport ?? [], hasFlights: !flights.isEmpty)
     }
 
     /// Flights in travel order: dated ones by date, undated ones after them as entered.

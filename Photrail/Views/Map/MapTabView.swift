@@ -9,7 +9,7 @@ struct MapTabView: View {
     @State private var selectedCountry: CountryStat?
     @State private var selectedWonder: WonderStat?
     @State private var showPaywall = false
-    /// Built off the main actor (border clipping is heavy) and cached, so panning the map
+    /// Built off the main actor (finding and joining the areas is heavy) and cached, so panning the map
     /// never re-runs it.
     @State private var visitedRegions: [VisitedRegionBuilder.Region] = []
 
@@ -61,8 +61,6 @@ struct MapTabView: View {
         }
         let places = stats.allCities
             .filter { $0.photoCount > 0 && !$0.countryCode.isEmpty }
-            .sorted { $0.photoCount > $1.photoCount }
-            .prefix(400)
             .map {
                 VisitedRegionBuilder.Place(
                     coordinate: CLLocationCoordinate2D(
@@ -75,9 +73,9 @@ struct MapTabView: View {
             visitedRegions = []
             return
         }
-        let borders = await appVM.borderRings(for: places.map(\.countryCode))
+        let areas = await appVM.regionAreas(for: places.map(\.countryCode))
         let built = await Task.detached(priority: .userInitiated) {
-            VisitedRegionBuilder.regions(from: Array(places), borderRings: borders)
+            VisitedRegionBuilder.regions(from: places, areas: areas)
         }.value
         visitedRegions = built
     }

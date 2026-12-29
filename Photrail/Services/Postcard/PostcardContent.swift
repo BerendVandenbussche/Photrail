@@ -8,7 +8,7 @@ import MapKit
 /// loading task to the view.
 struct PostcardContent: @unchecked Sendable {
     let postcard: DayPostcard
-    /// Best first, at most three.
+    /// At most three: the day's wonders first, then its best photos.
     let photos: [UIImage]
     /// The day's route, or nil without network/map tiles (the card then leaves it out).
     let map: MapShot?
@@ -23,8 +23,20 @@ struct PostcardContent: @unchecked Sendable {
 
     /// Picks the day's best photos and renders the map. Safe to call from any context.
     static func load(for postcard: DayPostcard) async -> PostcardContent {
-        let best = await PhotoCurator().bestPhotos(candidateIDs: postcard.photoIDs,
-                                                   category: nil, limit: 3, minSpacing: 1800)
+        let curator = PhotoCurator()
+        // A wonder belongs on the card even when another photo of the day looks better. At most
+        // two, so there's always room for something else from the day.
+        var wonderPhotos: [String] = []
+        for wonder in postcard.wonders.prefix(2) {
+            // Not `WonderCover`: that remembers one photo per wonder, maybe from another visit.
+            let pick = await curator.bestPhoto(candidateIDs: spread(wonder.photoIDs, limit: 24),
+                                               subject: .forWonder(id: wonder.id),
+                                               minMatch: 0.15, allowFallback: true)
+            // Two wonders close together, such as in one city, can share a photo.
+            if let pick, !wonderPhotos.contains(pick) { wonderPhotos.append(pick) }
+        }
+        let best = await curator.bestPhotos(candidateIDs: postcard.photoIDs, category: nil,
+                                            limit: 3, minSpacing: 1800, startingWith: wonderPhotos)
         var photos: [UIImage] = []
         for id in best {
             if let image = await image(id, size: CGSize(width: 1080, height: 1080)) { photos.append(image) }
@@ -38,6 +50,12 @@ struct PostcardContent: @unchecked Sendable {
                 size: mapRenderSize, markers: coordinates, scale: mapRenderScale)
         }
         return PostcardContent(postcard: postcard, photos: photos, map: map)
+    }
+
+    /// At most `limit` of the photos, spread evenly over them.
+    private static func spread(_ ids: [String], limit: Int) -> [String] {
+        guard ids.count > limit else { return ids }
+        return (0..<limit).map { ids[$0 * ids.count / limit] }
     }
 
     private static func image(_ id: String, size: CGSize) async -> UIImage? {

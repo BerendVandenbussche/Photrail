@@ -111,10 +111,14 @@ Committed under `Photrail/` and bundled automatically:
 | `coastline.geojson` | `ne_50m_coastline` | Natural Earth (public domain) | distance to nearest coast (Coastal personality) |
 | `places.geojson` | `ne_10m_populated_places_simple` | Natural Earth (public domain) | distance to nearest city (Urban vs. Nature) |
 | `cities1000.tsv` | GeoNames `cities1000` | CC BY 4.0 | coordinate → nearest city name (offline city resolution) |
+| `regions.tsv` | `ne_10m_admin_1_states_provinces` | Natural Earth (public domain) | visited areas on the map and % of a country explored |
+| `regionnames.tsv` | same file | Natural Earth (public domain) | what those regions are called, in English and Dutch |
 
 `cities1000.tsv` is every place with a population of ≥1,000 (~170k rows), trimmed to `name · lat · lon · countryCode · population`. GeoNames is **CC BY 4.0**, so it requires attribution — credited in the Me tab.
 
-Keep the GeoJSON versions lightly simplified (≥30%) — over-simplifying borders misplaces towns near boundaries. When swapping **any** geo dataset, bump the single **`DATASET_VERSION` in `Config/Version.xcconfig`** — existing installs re-resolve both countries and cities on the next scan. (Scoring-only changes still use the personality signature.)
+`regions.tsv` and `regionnames.tsv` are made by `Tools/build_regions.py` from the Natural Earth GeoJSON (needs only Python, takes about two minutes). The first holds each country's own regions; regions above 12,000 km² are cut into areas around their largest towns, and the tiny municipalities of a few countries (UK, Slovenia…) are joined. The two files share their region numbers, so always replace both. Nothing per photo is stored from them, so changing them needs no `DATASET_VERSION` bump.
+
+Keep the GeoJSON versions lightly simplified (≥30%) — over-simplifying borders misplaces towns near boundaries. When swapping any **other** geo dataset, bump the single **`DATASET_VERSION` in `Config/Version.xcconfig`** — existing installs re-resolve both countries and cities on the next scan. (Scoring-only changes still use the personality signature.)
 
 ## Project structure
 
@@ -129,6 +133,10 @@ Photrail/
 │   ├── GeoPhoto.swift                  Lightweight Sendable photo DTO
 │   ├── StoredPhoto.swift               SwiftData @Model — one SQLite row per photo
 │   ├── CountryStat.swift               Aggregated country stats (+ trip count, coordinate)
+│   ├── CountryStory.swift              A country page's content: regions, places, trips, cover photo
+│   ├── TripStory.swift                 A trip page's content: photos per place or per day
+│   ├── ContinentStory.swift            A continent page's content: map, countries, famous places
+│   ├── WonderStory.swift               A wonder page's content: visits and photo spots
 │   ├── ContinentStat.swift             Continent enum + per-continent aggregation
 │   ├── Wonder.swift                    Wonder/landmark + per-site match radius & category
 │   ├── Trip.swift                      A journey away from home (multi-country; primary +
@@ -142,6 +150,8 @@ Photrail/
 │   ├── PhotoScanService.swift          Extracts GPS metadata from PHAsset library
 │   ├── OfflineCountryGeocoder.swift    On-device coordinate → country (bundled GeoJSON)
 │   ├── OfflineCoastline.swift          On-device distance to nearest coast (bundled GeoJSON)
+│   ├── OfflineRegions.swift            On-device regions per country (bundled regions.tsv + names)
+│   ├── VisitedRegionBuilder.swift      Visited places → filled regions + share of a country
 │   ├── OfflinePlaces.swift             On-device distance to nearest city (bundled GeoJSON)
 │   ├── OfflineCityGeocoder.swift       On-device coordinate → nearest city name (bundled cities1000.tsv)
 │   ├── LocalSearchCompleter.swift      Apple Maps city autocomplete for setting home
@@ -159,6 +169,7 @@ Photrail/
 │   ├── LocalizedCounts.swift           Plural-aware localized count phrases (days/trips/…)
 │   ├── TripCalendar.swift              Pure [Trip] → per-day flags for a month
 │   ├── TripCoverStore.swift            Caches each trip's curated hero photo
+│   ├── PlannedTripCoverStore.swift     Pictures users add to planned trips (copies, one file per plan)
 │   ├── NotificationService.swift       Local "new country" notifications
 │   ├── BackgroundTaskService.swift     BGProcessingTask scheduling and execution
 │   ├── TravelPersonality/              Pure scoring engine (category → score → profile;
@@ -166,7 +177,7 @@ Photrail/
 │   ├── HealthKit/                      Opt-in Insights: HealthKitService (actor, only file
 │   │                                   importing HealthKit), TravelInsightsEngine (pure),
 │   │                                   TripInsightsStore (cache), PhotoAuthorship (capture guard)
-│   ├── Recap/                          Year recap model, travel title + travel score
+│   ├── Recap/                          Year recap model and season, travel title + travel score
 │   ├── Sharing/                        Share cards (templates, recap, collage, trip, calendar), renderer,
 │   │                                   presenter; Video/ renders trip and year films to .mp4
 │   ├── Store/                          StoreKit Lifetime unlock + the one free trip film
@@ -184,12 +195,12 @@ Photrail/
 │   │                                   Continents/Wonders) + manual country picker + activity
 │   ├── CountryDetail/                  Mini map + collapsible trips/cities + lazy photo grid
 │   │                                   + full-screen zoomable photo viewer
-│   ├── TripDetail/                     Hero cover + trip map + stats + itinerary + wonders
+│   ├── TripDetail/                     Hero cover + trip map + photos per place or day + wonders
 │   │                                   + photos + share-card preview
 │   ├── Insights/                       Trip Insights section, workout-chapter sheet, opt-in prompt
 │   ├── Calendar/                       Travel calendar: month grid of trip-day flags + share
-│   ├── ContinentDetail/                Per-continent country list
-│   ├── Wonders/                        Wonders & landmarks list + mini map + photo grid
+│   ├── ContinentDetail/                Cover + map of visited countries + photos per country (or famous places to see)
+│   ├── Wonders/                        A wonder's page: photos per visit + map of where they were taken
 │   ├── Recap/                          Year in Travel, played like a story (tap / hold) + film finale
 │   ├── Planner/                        Planned trips: countries, dates, flights, plan page
 │   ├── Achievements/                   Achievement grid, unlock toast, shareable achievement video
@@ -317,7 +328,7 @@ Both targets inherit `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` (no per-tar
 **Map & stats**
 - **World map** — a pin for every country visited.
 - **Travel statistics** — countries, cities, % of the world covered, most-photographed country.
-- **Continents overview** — inhabited continents visited, per-continent country list (Antarctica is a bonus).
+- **Continents overview** — inhabited continents visited, each with a map of the countries you saw and a photo row per country; unvisited ones show famous places to see (Antarctica is a bonus).
 - **Most visited countries** — ranked by distinct trips.
 - **Furthest from home** — set your home by searching Apple Maps for any city; see which trip took you furthest.
 - **Monthly activity timeline** — bar chart of photo activity over time.
@@ -325,19 +336,19 @@ Both targets inherit `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` (no per-tar
 **Trips**
 - **Trips** — continuous journeys away from home that can span countries (see [Trip detection](#trip-detection)). A country's "trip count" is how many trips included it.
 - **Custom trip names** — rename any trip; the name replaces the country list everywhere and can be reset.
-- **Trip detail** — Vision-curated hero cover, MapKit route with a numbered pin per city, key stats (distance, duration, countries, cities, photos, highest point), an itinerary with per-stop flags, wonders seen, the trip's photos, and a live share-card preview.
+- **Trip detail** — Vision-curated hero cover, your note, a MapKit route with a numbered pin per place and how you travelled, a photo row per place (per day when the trip stayed around one place or is still going, see `TripStoryBuilder`), wonders seen, Health insights, and a live share-card preview.
 - **Flight hints** — a past trip without flights suggests how you probably flew when you were photographed at an airport, e.g. "BRU → FRA → LIM?" ("?" = inferred). Add, edit or dismiss; never saved on its own, and no hint without such a photo. When you add flights yourself, "Suggested route" in the add menu offers the best guess anyway. Your home airports are learned from photos at airports near home and the flights you entered, so a Brussels flyer isn't sent to the nearest airport (`HomeAirports`, `FlightReconstructor`).
 - **Manual countries** — deleted a trip's photos? Add a country by hand so the map/stats stay accurate (no photo-based cards).
 
 **Planning**
-- **Planned trips** — plan a trip across one or more countries, with dates and optional flights. Drives a countdown on Today, reminders, the calendar, and labels the trip while you're on it; afterwards its name and flights carry over to the photo trip.
+- **Planned trips** — plan a trip across one or more countries, with dates and optional flights. Drives a countdown on Today, reminders, the calendar, and labels the trip while you're on it; afterwards its name and flights carry over to the photo trip. The cover is a photo from an earlier trip to one of its countries, or a picture you add yourself.
 - **Country info** — the ⓘ next to each country of a planned trip opens a page with plug types and voltage (with whether your plugs from home fit), main languages, currency, time difference with home, driving side and calling code. Offline, from a 5 KB bundled table (`countryinfo.tsv`); currency and names come from iOS.
 - **Trip Countdown widget** — home and lock screen.
 
 **Discovery**
 - **On This Day** — resurfaces photos from today's date in past years, away from home.
 - **Travel Calendar** — a month grid with a flag on every trip day; share a month as a card.
-- **World Wonders & Landmarks** — detects by location which of the New 7 Wonders and other landmarks you've photographed; progress card + per-country list.
+- **World Wonders & Landmarks** — detects by location which of the New 7 Wonders and other landmarks you've photographed; progress card, and a page per wonder with every visit and a map of where you took the photos.
 - **Full-screen photo viewer** — pinch / double-tap zoom.
 
 **Personality & Health**
@@ -346,9 +357,9 @@ Both targets inherit `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` (no per-tar
 - **Photo authorship guard** — the Excitement Meter only badges photos you likely took yourself (rules out screenshots, shared/synced, messaging files) — no fragile device-identity checks.
 
 **Recap & sharing**
-- **Year in Travel recap** — a Wrapped-style story you tap through like Instagram stories (tap right/left, hold to pause, auto-advance): distance, most-photographed country, route map, first-visited countries, personality, wonders, biggest trip, highest peak, Vision best shots. Every slide is shareable; the finale plays the year's **film** and shows a **Travel Score** tier.
+- **Year in Travel recap** — out from December 15 through January 15, announced by one notification (past years stay in the Me tab). A Wrapped-style story you tap through like Instagram stories (tap right/left, hold to pause, auto-advance): distance, most-photographed country, route map, first-visited countries, personality, wonders, biggest trip, highest peak, Vision best shots. Every slide is shareable; the finale plays the year's **film** and shows a **Travel Score** tier.
 - **Trip films** — any trip becomes a short vertical video (maps, photos, stats) for Instagram, TikTok or WhatsApp, rendered on-device. The first film is free; unlimited with Lifetime.
-- **Daily postcard** — on a travel day with photos, one evening notification turns the day into a story-size postcard (best photos, stamp, postmark, route map). Only scheduled once Photrail has seen photos from that day (on app open or a background refresh), so a day without photos never gets one. Opt-out in the Me tab.
+- **Daily postcard** — on a travel day with photos, one evening notification turns the day into a story-size postcard (a wonder you saw that day first, then the best photos, stamp, postmark, route map). Only scheduled once Photrail has seen photos from that day (on app open or a background refresh), so a day without photos never gets one. Opt-out in the Me tab.
 - **Compare with a friend** — a QR code / link with your countries; a friend opens it and sees where you've both been. No backend.
 - **Achievements & Game Center** — secret milestones with an unlock toast and a shareable video; optionally synced to Game Center achievements and leaderboards (countries, cities, kilometres, highest point — plane photos above 7,000 m are ignored). Your rank among Game Center friends shows on the Dashboard and in a Friends screen with each leaderboard.
 - **Vision-curated best shots** — on-device aesthetics + scene classification pick the year's most beautiful photos, matched to personality and time-spaced.

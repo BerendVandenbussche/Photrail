@@ -39,9 +39,8 @@ struct TripMapView: View {
             FlightPathsContent(flights: flights)
             if coordinates.count > 1 {
                 MapPolyline(coordinates: coordinates)
-                    .stroke(Color.accentColor,
-                            style: StrokeStyle(lineWidth: 3, lineCap: .round,
-                                               lineJoin: .round, dash: [2, 7]))
+                    .stroke(StoryColor.route,
+                            style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
             }
             ForEach(Array(stops.enumerated()), id: \.element.id) { index, stop in
                 Annotation(stop.name,
@@ -115,7 +114,7 @@ private struct NumberedPin: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(Color.accentColor)
+                .fill(StoryColor.pin)
                 .frame(width: 28, height: 28)
                 .overlay(Circle().strokeBorder(.white, lineWidth: 2))
                 .shadow(color: .black.opacity(selected ? 0.4 : 0.3), radius: selected ? 6 : 3, y: 1)
@@ -149,7 +148,7 @@ private struct StopCard: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.white)
                     .frame(width: 20, height: 20)
-                    .background(Circle().fill(Color.accentColor))
+                    .background(Circle().fill(StoryColor.pin))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: multiCountry ? "\(stop.flag) \(stop.name)" : stop.name)
                         .font(.subheadline.weight(.semibold))
